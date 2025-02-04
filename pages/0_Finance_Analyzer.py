@@ -21,14 +21,6 @@ load_dotenv()
 openai_client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
 
 
-# Configure main page
-st.set_page_config(
-    page_title="Finance Analyzer",
-    page_icon="🕵🏼",
-    layout="wide",
-    initial_sidebar_state="expanded"
-)
-
 st.title("Analiza Finansów 🕵🏼")
 
 st.sidebar.info("Wybierz stronę powyżej.")
