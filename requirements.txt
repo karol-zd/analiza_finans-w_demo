@@ -4,4 +4,4 @@ numpy
 plotly.express
 xlsxwriter
 openai
-dotenv
+python-dotenv
