@@ -1,5 +1,16 @@
 import streamlit as st
 
+# Configure main page
+st.set_page_config(
+    page_title="Finance Analyzer",
+    page_icon="🕵🏼",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
+
+
+
+
 # Definiujemy prawidłowe hasło (pamiętaj, że to rozwiązanie nie jest zalecane w środowiskach produkcyjnych)
 CORRECT_PASSWORD = "stół_z_powyłamywanymi_nogami99"
 
