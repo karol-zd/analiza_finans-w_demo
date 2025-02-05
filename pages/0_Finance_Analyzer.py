@@ -52,7 +52,7 @@ st.write('')
 st.markdown(
     """
     ---
-    **Autor:** *KLB CFO Management sp. z o.o.*  
+    **Autor:** *CFO Management KLB sp. z o.o.*  
     **Wersja:** 1.0  
     """
 )
