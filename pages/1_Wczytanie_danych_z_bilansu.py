@@ -3,10 +3,9 @@ import pandas as pd
 from utils import dataframe_manipulation , mikro_bilans_conversion , mały_bilans_conversion,transform_large_bilans
 from openai import OpenAI
 
-import auth  # import modułu autoryzacji
 
-# Sprawdzenie, czy użytkownik wpisał poprawne hasło
-auth.check_password()
+
+
 st.set_page_config(layout="wide")
 st.logo("logo_klb.png")
 
