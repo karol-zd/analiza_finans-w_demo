@@ -14,6 +14,79 @@ load_dotenv()
 openai_client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
 
 
+def transform_large_bilans(df1):
+    # Zmiana nazw kolumn i przygotowanie danych
+    df = df1.rename(columns={'Nazwa pozycji': 'Longest String'})
+    kwota_columns = [col for col in df.columns if col.startswith('Kwota ')]
+    
+    # Dodanie kolejności oryginalnej
+    df['original_order'] = df.index
+    
+    # Roztopienie dataframe
+    melted_df = pd.melt(
+        df,
+        id_vars=['Longest String', 'original_order'],
+        value_vars=kwota_columns,
+        var_name='period',
+        value_name='Value'
+    )
+    
+    # Ekstrakcja miesiąca i roku
+    melted_df['miesiąc'] = melted_df['period'].str.extract(r'(\d+)$').astype(int)
+    melted_df['rok'] = 2025
+    
+    # Sortowanie dla poprawnej kolejności
+    melted_df = melted_df.sort_values(['miesiąc', 'original_order'])
+    
+    # Poprawiona logika generowania 'a/p' z resetem pomiędzy miesiącami
+    ap_column = []
+    current_month = None
+    found_suma = False
+
+    for idx, row in melted_df.iterrows():
+        if row['miesiąc'] != current_month:
+            current_month = row['miesiąc']
+            found_suma = False  # Reset flagi dla nowego miesiąca
+            
+        if row['Longest String'] == "Suma" and not found_suma:
+            ap_column.append("Aktywa")
+            found_suma = True
+        elif found_suma:
+            ap_column.append("Pasywa")
+        else:
+            ap_column.append("Aktywa")
+    
+    melted_df['a/p'] = ap_column
+    
+    # Usuwanie pomocniczych kolumn
+    return melted_df.drop(columns=['period', 'original_order'])
+
+def mikro_bilans_conversion(df):
+    df.columns = ['wiersz', 'Nazwa pozycji','Kwota 1','kwota2']
+    df = df.iloc[:, 1:]  # usuń pierwszą kolumnę
+    df = df.iloc[1:, :]  # usuń pierwszy wiersz
+    df = df.drop('kwota2', axis=1)
+    return df
+
+
+
+def mały_bilans_conversion(df):
+    df = df.iloc[1:, :]  # usuń pierwszy wiersz
+    df1 = df.iloc[:, [ 1,2 ]]
+    df2 = df.iloc[:, [ 5,6 ]]
+    df1 = df1.dropna(subset=['AKTYWA'])
+    df2 = df2.dropna(subset=['PASYWA'])
+    df1.columns = ['Nazwa pozycji', 'Kwota 1']
+    df2.columns = ['Nazwa pozycji', 'Kwota 1']
+    df1 = df1.assign(Typ='AKTYWA')
+    df2 = df2.assign(Typ='PASYWA')
+    dfm = pd.concat([df1, df2])
+    return dfm
+
+
+
+
+
 
 ##############################################################################
 # Below is the core function that manipulates the DataFrame (bilans/rachunek)

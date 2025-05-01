@@ -6,3 +6,4 @@ xlsxwriter
 openai
 python-dotenv
 openpyxl
+plotly.graph_objects

@@ -12,7 +12,7 @@ st.set_page_config(
 
 
 # Definiujemy prawidłowe hasło (pamiętaj, że to rozwiązanie nie jest zalecane w środowiskach produkcyjnych)
-CORRECT_PASSWORD = "stół_z_powyłamywanymi_nogami99"
+CORRECT_PASSWORD = "123"
 
 def check_password():
     # Inicjalizacja stanu sesji, jeśli jeszcze nie istnieje
