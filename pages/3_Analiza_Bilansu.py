@@ -2,11 +2,7 @@ import streamlit as st
 import plotly.express as px
 import pandas as pd
 import numpy as np
-import auth  # import modułu autoryzacji
 import plotly.graph_objects as go
-
-# Sprawdzenie, czy użytkownik wpisał poprawne hasło
-auth.check_password()
 
 
 st.logo("logo_klb.png")

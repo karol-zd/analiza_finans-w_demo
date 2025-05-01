@@ -3,10 +3,6 @@ import os
 from dotenv import load_dotenv
 from openai import OpenAI
 
-import auth  # import modułu autoryzacji
-
-# Sprawdzenie, czy użytkownik wpisał poprawne hasło
-auth.check_password()
 
 
 

@@ -1,8 +1,5 @@
 import streamlit as st
-import auth  # import modułu autoryzacji
 
-# Sprawdzenie, czy użytkownik wpisał poprawne hasło
-auth.check_password()
 
 st.logo("logo_klb.png")
 
