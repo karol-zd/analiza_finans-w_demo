@@ -4,10 +4,6 @@ numpy
 plotly.express
 xlsxwriter
 openai
-<<<<<<< HEAD
 python-dotenv
 openpyxl
-=======
-dotenv
->>>>>>> ea1e142 (zmiana reqirements txt)
 plotly.graph_objects
