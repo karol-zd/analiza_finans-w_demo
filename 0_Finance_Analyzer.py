@@ -2,13 +2,43 @@ import streamlit as st
 import os
 from dotenv import load_dotenv
 from openai import OpenAI
+import requests
 
-
-
-
+st.set_page_config(layout="wide")
 st.logo("logo_klb.png")
+st.title("Analiza Finansów 🕵🏼")
 
+if not st.experimental_user.get("is_logged_in"):
+    if st.button("Zaloguj się"):
+        st.login("google")
 
+is_logged_in = st.experimental_user.get("is_logged_in")
+
+def is_valid_image(url):
+    try:
+        response = requests.get(url, timeout=3)
+        return response.status_code == 200 and 'image' in response.headers['Content-Type']
+    except:
+        return False
+
+if is_logged_in == True and st.experimental_user.get("email_verified"):
+    user_picture = st.experimental_user.picture
+    fallback_image = "kb_logo_tsp.png" 
+
+    # Choose avatar based on availability
+    avatar = user_picture if is_valid_image(user_picture) else fallback_image
+
+    st.image(avatar, width=50)
+    st.text(f"Cześć, {st.experimental_user.name}")
+    with st.sidebar:
+        if st.button("Logout"):
+            st.logout()
+
+emails_list = [
+    "zdankowski.karol@gmail.com",
+    'j.kalus@kancelaria-klb.pl',
+    'a.wszolek@kancelaria-klb.pl',
+]
 
 
 #OpenAi config
@@ -16,8 +46,6 @@ load_dotenv()
 
 openai_client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
 
-
-st.title("Analiza Finansów 🕵🏼")
 
 st.sidebar.info("Wybierz stronę powyżej.")
 

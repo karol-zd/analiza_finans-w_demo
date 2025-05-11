@@ -13,6 +13,37 @@ load_dotenv()
 
 openai_client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
 
+def transform_rw(df):
+    # Zmiana nazwy kolumny
+    df = df.rename(columns={'Nazwa Pozycji': 'Longest String'})
+    
+    # Wyodrębnienie kolumn z kwotami i posortowanie ich według numeru okresu
+    kwota_cols = [col for col in df.columns if col.startswith('Kwota ')]
+    def extract_number(col_name):
+        return int(col_name.split()[-1])
+    kwota_cols_sorted = sorted(kwota_cols, key=extract_number)
+    
+    # Przebudowa danych z wykorzystaniem melt
+    melted_df = pd.melt(
+        df,
+        id_vars=['Longest String'],
+        value_vars=kwota_cols_sorted,
+        var_name='period',
+        value_name='Value'
+    )
+    
+     # Poprawne odwołanie do kolumny 'period' zamiast 'variable'
+    melted_df['miesiąc'] = melted_df['period'].str.extract('(\d+)').astype(int)
+    melted_df['rok'] = 2025
+    
+    # Usunięcie tymczasowej kolumny 'period'
+    final_df = melted_df.drop(columns=['period'])
+    
+     # Sort by month in ascending order
+    final_df = final_df.sort_values('miesiąc', ascending=False)
+
+    return final_df[['Longest String', 'Value', 'rok', 'miesiąc']]
+
 
 def transform_large_bilans(df1):
     # Zmiana nazw kolumn i przygotowanie danych
