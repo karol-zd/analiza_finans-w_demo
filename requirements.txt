@@ -1,10 +1,9 @@
 streamlit
 pandas
 numpy
-plotly.express
+plotly>=5.20.0
 xlsxwriter
 openai
 python-dotenv
 openpyxl
-plotly.graph_objects
 authlib
