@@ -10,6 +10,7 @@ st.set_page_config(layout='wide')
 
 emails_list = [
     "zdankowski.karol@gmail.com",
+    'mpretki@fairpackaging.pl',
     'j.kalus@kancelaria-klb.pl',
     'a.wszolek@kancelaria-klb.pl',
 ]

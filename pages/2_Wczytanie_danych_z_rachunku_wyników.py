@@ -9,6 +9,7 @@ st.logo("logo_klb.png")
 
 emails_list = [
     "zdankowski.karol@gmail.com",
+    'mpretki@fairpackaging.pl',
     'j.kalus@kancelaria-klb.pl',
     'a.wszolek@kancelaria-klb.pl',
 ]

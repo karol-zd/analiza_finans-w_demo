@@ -36,47 +36,52 @@ if is_logged_in == True and st.experimental_user.get("email_verified"):
 
 emails_list = [
     "zdankowski.karol@gmail.com",
+    'mpretki@fairpackaging.pl',
     'j.kalus@kancelaria-klb.pl',
     'a.wszolek@kancelaria-klb.pl',
 ]
+if is_logged_in == True and st.experimental_user.get("email_verified") and st.experimental_user.get("email") in emails_list:
+
+    #OpenAi config
+    load_dotenv()
+
+    openai_client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
 
 
-#OpenAi config
-load_dotenv()
+    st.sidebar.info("Wybierz stronę powyżej.")
 
-openai_client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
+    st.write('')
+    st.write('')
 
+    st.markdown(
+        """
+        ##### Witamy w aplikacji do Analizy Finansów!
 
-st.sidebar.info("Wybierz stronę powyżej.")
+        
 
-st.write('')
-st.write('')
+        **Wskazówka**: Użyj menu po lewej stronie, aby przechodzić pomiędzy różnymi etapami:
+        1. Wczytanie danych z bilansu  
+        2. Wczytanie danych z rachunku wyników 
+        3. Analiza Bilansu 
+        4. Analiza Rachunku wyników  
+        5. Rachunek + Bilans  
 
-st.markdown(
-    """
-    ##### Witamy w aplikacji do Analizy Finansów!
+        """
+    )
 
-    
+    st.write('')
+    st.write('')
+    st.write('')
+    st.write('')
 
-    **Wskazówka**: Użyj menu po lewej stronie, aby przechodzić pomiędzy różnymi etapami:
-    1. Wczytanie danych z bilansu  
-    2. Wczytanie danych z rachunku wyników 
-    3. Analiza Bilansu 
-    4. Analiza Rachunku wyników  
-    5. Rachunek + Bilans  
-
-    """
-)
-
-st.write('')
-st.write('')
-st.write('')
-st.write('')
-
-st.markdown(
-    """
-    ---
-    **Autor:** *CFO Management KLB sp. z o.o.*  
-    **Wersja:** 1.0  
-    """
-)
+    st.markdown(
+        """
+        ---
+        **Autor:** *CFO Management KLB sp. z o.o.*  
+        **Wersja:** 1.0  
+        """
+    )
+elif is_logged_in == True and st.experimental_user.get("email_verified") and st.experimental_user.get("email") not in emails_list:
+        st.warning("Twoje konto nie ma dostępu do tej aplikacji :/")
+else:
+     st.info("Zaloguj się na konto google które ma dostęp do tej aplikacji.")
