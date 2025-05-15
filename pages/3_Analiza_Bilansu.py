@@ -333,286 +333,103 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
                     st.warning("Brak danych do wyświetlenia dla wybranego miesiąca.")
 
 
-            if st.session_state.bilans_method == "mikro bilans":
-                
-                if st.session_state.df1 is None:
-                    df = st.session_state.modified_df
+        if st.session_state.bilans_method == "mikro bilans":
+            
+            if st.session_state.df1 is None:
+                df = st.session_state.modified_df
 
-                if st.session_state.df1 is not None:
-                    df = st.session_state.df1
-
-
-                if st.session_state.liczba_okresow is not None:
-                    def get_value(position):
-                        if position in df['Nazwa pozycji'].values:
-                            return df.loc[df['Nazwa pozycji'] == position, 'Kwota 1'].values[0]
-                        return 0
-                
+            if st.session_state.df1 is not None:
+                df = st.session_state.df1
 
 
-                    # Pobierz wartości z DataFrame
-                    aktywa_trwale = get_value('Aktywa trwałe, w tym środki trwałe')
-                    aktywa_obrotowe = get_value('Aktywa obrotowe, w tym:')
-                    zapasy = get_value('-zapasy')
-                    naleznosci = get_value('-należności krótkoterminowe')
-                    kapital_wlasny = get_value('Kapitał (fundusz) własny, w tym:')
-                    zobowiazania = get_value('Zobowiązania i rezerwy na zobowiązania, w tym:')
-                    aktywa_razem = get_value('Aktywa razem')
-                    pasywa_razem = get_value('Pasywa razem')
-
-                    # Oblicz wskaźniki
-                    current_ratio = aktywa_obrotowe / zobowiazania if zobowiazania != 0 else 0
-                    debt_to_equity = zobowiazania / kapital_wlasny if kapital_wlasny != 0 else 0
-                    equity_ratio = kapital_wlasny / aktywa_razem if aktywa_razem != 0 else 0
-                    inventory_ratio = zapasy / aktywa_obrotowe if aktywa_obrotowe != 0 else 0
-                    receivables_ratio = naleznosci / aktywa_obrotowe if aktywa_obrotowe != 0 else 0
-                    working_capital = aktywa_obrotowe - zobowiazania
-
-                    c1,c2 = st.columns([3,2])
-                    with c1:
-                        fig2 = go.Figure(data=[
-                            go.Bar(name='Aktywa', x=['Trwałe', 'Obrotowe'], y=[aktywa_trwale, aktywa_obrotowe]),
-                            go.Bar(name='Finansowanie', x=['Kapitał własny', 'Zobowiązania'], y=[kapital_wlasny, zobowiazania])
-                        ])
-                        fig2.update_layout(barmode='group', title="Porównanie aktywów i źródeł finansowania")
-                        st.plotly_chart(fig2)
-                        
-                    with c2:
-                        # Wykres 1 - Struktura aktywów obrotowych
-                        components = {
-                            "Składnik": ["Zapasy", "Należności", "Inne"],
-                            "Wartość": [
-                                zapasy,
-                                naleznosci,
-                                max(0, aktywa_obrotowe - zapasy - naleznosci)  # pozostałe składniki
-                            ]
-                        }
-                        fig1 = px.pie(components, names="Składnik", values="Wartość", hole=0.4,title = "Struktura aktywów obrotowych")
-                        st.plotly_chart(fig1)
-                
-                    # Wyświetl wskaźniki
-                    st.header('Analiza mikrobilansu')
-                    col1, col2, col3 = st.columns(3)
-                    col1.metric("Bieżąca płynność", f"{current_ratio:.2f}", help="Aktywa obrotowe / Zobowiązania krótkoterminowe")
-                    col2.metric("Dług do kapitału", f"{debt_to_equity:.2f}", help="Zobowiązania / Kapitał własny")
-                    col3.metric("Udział kapitału", f"{equity_ratio:.2%}", help="Kapitał własny / Aktywa ogółem")
-
-                    col4, col5, col6 = st.columns(3)
-                    col4.metric("Zapasy w aktywach", f"{inventory_ratio:.2%}", help="Zapasy / Aktywa obrotowe")
-                    col5.metric("Należności w aktywach", f"{receivables_ratio:.2%}", help="Należności / Aktywa obrotowe")
-                    col6.metric("Kapitał pracujący", f"{working_capital:,.2f} zł", help="Aktywa obrotowe - Zobowiązania")
-
-                    if st.session_state.liczba_okresow > 1:
-                        df_source = st.session_state.modified_df if st.session_state.df1 is None else st.session_state.df1
-
-                
-                        # Zakładamy, że kolumny Kwota 1, Kwota 2, ..., Kwota N odpowiadają kolejnym okresom
-                        val_cols = [f"Kwota {i}"
-                                    for i in range(1, st.session_state.liczba_okresow + 1)]
-                        long_df = df_source.melt(
-                            id_vars=['Nazwa pozycji'],
-                            value_vars=val_cols,
-                            var_name='Okres',
-                            value_name='Kwota'
-                        )
-                        # Period numbering to real labels
-                        long_df['Okres'] = long_df['Okres'].str.replace('Kwota ', '').astype(int)
-
-                        # Przykładowe wskaźniki do śledzenia w czasie
-                        metrics = {
-                            'Bieżąca płynność': ('Aktywa obrotowe, w tym:', 'Zobowiązania i rezerwy na zobowiązania, w tym:'),
-                            'Dług do kapitału':    ('Zobowiązania i rezerwy na zobowiązania, w tym:', 'Kapitał (fundusz) własny, w tym:'),
-                            'Udział kapitału':      ('Kapitał (fundusz) własny, w tym:', 'Aktywa razem'),
-                        }
-
-                        fig = go.Figure()
-                        for name, (num, den) in metrics.items():
-                            num_df = long_df[long_df['Nazwa pozycji'] == num]
-                            den_df = long_df[long_df['Nazwa pozycji'] == den]
-                            merged = pd.merge(num_df, den_df, on='Okres', suffixes=('_num', '_den'))
-                            merged['Value'] = merged['Kwota_num'] / merged['Kwota_den']
-                            fig.add_trace(go.Scatter(
-                                x=merged['Okres'],
-                                y=merged['Value'],
-                                mode='lines+markers',
-                                name=name
-                            ))
-
-                        fig.update_layout(
-                            title='Wskaźniki finansowe w czasie (Mikrobilans)',
-                            xaxis_title='Okres',
-                            yaxis_title='Wartość wskaźnika',
-                            legend_title='Wskaźniki'
-                        )
-                        fig.update_xaxes(autorange='reversed')
-                        st.plotly_chart(fig)
-        
-
-
-            if st.session_state.bilans_method == "mały bilans":
-                if 'modified_df' in st.session_state:
-                    df = st.session_state.modified_df
-                if 'df_bilans' in st.session_state:
-                    df = st.session_state.df_bilans
-                # Agregacja
-                df_pivot = df.pivot_table(index='Nazwa pozycji', values='Kwota 1', aggfunc='sum')
-
+            if st.session_state.liczba_okresow is not None:
                 def get_value(position):
-                    return df_pivot.loc[position, 'Kwota 1'] if position in df_pivot.index else 0
+                    if position in df['Nazwa pozycji'].values:
+                        return df.loc[df['Nazwa pozycji'] == position, 'Kwota 1'].values[0]
+                    return 0
+            
 
-                # Dane wejściowe
-                aktywa_razem = get_value('AKTYWA razem (suma poz. A i B i C i D)')
-                kapital_wlasny = get_value('Kapitał (fundusz) własny')
-                zysk_netto = get_value('Zysk (strata) netto')
-                aktywa_trwale = get_value('Aktywa trwałe')
-                aktywa_obrotowe = get_value('Aktywa obrotowe')
-                zobowiazania_krotk = get_value('Zobowiązania krótkoterminowe, w tym:')
-                zobowiazania_dlugot = get_value('Zobowiązania długoterminowe, w tym:')
-                rezerwy = get_value('Rezerwy na zobowiązania, w tym:')
-                srodki_pieniezne = get_value('środki pieniężne w kasie i na rachunkach')
-                zapasy = get_value('Zapasy')
 
-                zobowiazania_ogolem = zobowiazania_krotk + zobowiazania_dlugot + rezerwy
+                # Pobierz wartości z DataFrame
+                aktywa_trwale = get_value('Aktywa trwałe, w tym środki trwałe')
+                aktywa_obrotowe = get_value('Aktywa obrotowe, w tym:')
+                zapasy = get_value('-zapasy')
+                naleznosci = get_value('-należności krótkoterminowe')
+                kapital_wlasny = get_value('Kapitał (fundusz) własny, w tym:')
+                zobowiazania = get_value('Zobowiązania i rezerwy na zobowiązania, w tym:')
+                aktywa_razem = get_value('Aktywa razem')
+                pasywa_razem = get_value('Pasywa razem')
 
-                # Obliczenia
-                ROE = zysk_netto / kapital_wlasny if kapital_wlasny else None
-                ROA = zysk_netto / aktywa_razem if aktywa_razem else None
-                rent_trwal = zysk_netto / aktywa_trwale if aktywa_trwale else None
+                # Oblicz wskaźniki
+                current_ratio = aktywa_obrotowe / zobowiazania if zobowiazania != 0 else 0
+                debt_to_equity = zobowiazania / kapital_wlasny if kapital_wlasny != 0 else 0
+                equity_ratio = kapital_wlasny / aktywa_razem if aktywa_razem != 0 else 0
+                inventory_ratio = zapasy / aktywa_obrotowe if aktywa_obrotowe != 0 else 0
+                receivables_ratio = naleznosci / aktywa_obrotowe if aktywa_obrotowe != 0 else 0
+                working_capital = aktywa_obrotowe - zobowiazania
 
-                current_ratio = aktywa_obrotowe / zobowiazania_krotk if zobowiazania_krotk else None
-                quick_ratio = (aktywa_obrotowe - zapasy) / zobowiazania_krotk if zobowiazania_krotk else None
-                cash_ratio = srodki_pieniezne / zobowiazania_krotk if zobowiazania_krotk else None
-
-                debt_to_assets = zobowiazania_ogolem / aktywa_razem if aktywa_razem else None
-                debt_to_equity = zobowiazania_ogolem / kapital_wlasny if kapital_wlasny else None
-                long_term_debt_share = zobowiazania_dlugot / zobowiazania_ogolem if zobowiazania_ogolem else None
-
-                c0, c1 = st.columns([3,5])
-                with c0:
-                    # filtruj dane
-                    df_filtered = df[df['Nazwa pozycji'].isin(['AKTYWA razem (suma poz. A i B i C i D)', 'PASYWA razem (suma poz. A i B)'])]
-                    nazwa_pozycji_map = {
-                        'AKTYWA razem (suma poz. A i B i C i D)': 'Aktywa',
-                        'PASYWA razem (suma poz. A i B)': 'Pasywa'
-                    }
-
-                    df_filtered['Nazwa pozycji'] = df_filtered['Nazwa pozycji'].map(nazwa_pozycji_map)
-
-                    # twórz wykres słupkowy
-                    fig = px.bar(df_filtered, x='Nazwa pozycji', y='Kwota 1',height=400)
-                    st.write('                  Aktywa vs Pasywa')
-                    # wyświetl wykres
-                    st.plotly_chart(fig)
-
-                    aktywa_value = df_filtered.loc[df_filtered['Nazwa pozycji'] == 'Aktywa', 'Kwota 1'].values[0]
-                    pasywa_value = df_filtered.loc[df_filtered['Nazwa pozycji'] == 'Pasywa', 'Kwota 1'].values[0]
-
-                    #if aktywa_value == pasywa_value:
-                    #    st.success("Aktywa i pasywa się zgadzają")
-                # else:
-                    #   st.warning("Aktywa i pasywa się nie zgadzają")
+                c1,c2 = st.columns([3,2])
                 with c1:
-                    tab1, tab2, tab3= st.tabs([
-                    'Wskaźnik płynności bieżącej',
-                    "Struktura Aktywów",
-                    "Struktura Pasywów"
+                    fig2 = go.Figure(data=[
+                        go.Bar(name='Aktywa', x=['Trwałe', 'Obrotowe'], y=[aktywa_trwale, aktywa_obrotowe]),
+                        go.Bar(name='Finansowanie', x=['Kapitał własny', 'Zobowiązania'], y=[kapital_wlasny, zobowiazania])
                     ])
-                
-                    aktywa_data = pd.DataFrame({
-                        'Kategoria': ['Aktywa trwałe', 'Aktywa obrotowe'],
-                        'Wartość': [aktywa_trwale, aktywa_obrotowe]
-                    })
+                    fig2.update_layout(barmode='group', title="Porównanie aktywów i źródeł finansowania")
+                    st.plotly_chart(fig2)
+                    
+                with c2:
+                    # Wykres 1 - Struktura aktywów obrotowych
+                    components = {
+                        "Składnik": ["Zapasy", "Należności", "Inne"],
+                        "Wartość": [
+                            zapasy,
+                            naleznosci,
+                            max(0, aktywa_obrotowe - zapasy - naleznosci)  # pozostałe składniki
+                        ]
+                    }
+                    fig1 = px.pie(components, names="Składnik", values="Wartość", hole=0.4,title = "Struktura aktywów obrotowych")
+                    st.plotly_chart(fig1)
+            
+                # Wyświetl wskaźniki
+                st.header('Analiza mikrobilansu')
+                col1, col2, col3 = st.columns(3)
+                col1.metric("Bieżąca płynność", f"{current_ratio:.2f}", help="Aktywa obrotowe / Zobowiązania krótkoterminowe")
+                col2.metric("Dług do kapitału", f"{debt_to_equity:.2f}", help="Zobowiązania / Kapitał własny")
+                col3.metric("Udział kapitału", f"{equity_ratio:.2%}", help="Kapitał własny / Aktywa ogółem")
 
-                    with tab1:
-                        if current_ratio:
-                            fig = go.Figure(go.Indicator(
-                                mode = "gauge+number+delta",
-                                value = current_ratio,
-                                title = {'text': f'Wskaźnik bieżącej płynności: {current_ratio:.2f}'},
-                                delta = {'reference': 1.5, 'increasing': {'color': "#2ecc71"}, 'decreasing': {'color': "#ff4d4d"}},
-                                gauge = {
-                                    'axis': {'range': [0, 2], 'visible': True},
-                                    'bar': {'color': "#2ecc71" if current_ratio >= 1 else "#ff4d4d"},
-                                    'bgcolor': "white",
-                                    'borderwidth': 2,
-                                    'bordercolor': "gray",
-                                    'steps': [
-                                        {'range': [0, 1.5], 'color': "#ff4d4d"},
-                                        {'range': [1.5, 2], 'color': "#2ecc71"}],
-                                }
-                            ))
-                            fig.update_layout(height=370)
-                            st.plotly_chart(fig)
-                        else:
-                            st.write("Brak danych do wyliczenia wskaźnika płynności.")
+                col4, col5, col6 = st.columns(3)
+                col4.metric("Zapasy w aktywach", f"{inventory_ratio:.2%}", help="Zapasy / Aktywa obrotowe")
+                col5.metric("Należności w aktywach", f"{receivables_ratio:.2%}", help="Należności / Aktywa obrotowe")
+                col6.metric("Kapitał pracujący", f"{working_capital:,.2f} zł", help="Aktywa obrotowe - Zobowiązania")
 
-                    # Wykres donut aktywów
-                    with tab2:
-                        fig_aktywa = px.pie(aktywa_data, names='Kategoria', values='Wartość', height=400, 
-                                            color_discrete_sequence=["#7A288A", "#C7B8EA"])  # Kolorowy ciąg fioletowy
-                        fig_aktywa.update_traces(hole=.4)  # Ustawienie otworu w środku donutu
-                        st.plotly_chart(fig_aktywa)
-
-                    # Wykres donut pasywów
-                    with tab3:
-                        pasywa_data = pd.DataFrame({
-                            'Kategoria': ['Kapitał własny', 'Zobowiązania + rezerwy'],
-                            'Wartość': [kapital_wlasny, zobowiazania_ogolem]
-                        })
-                        fig_pasywa = px.pie(pasywa_data, names='Kategoria', values='Wartość', height=400, 
-                                            color_discrete_sequence=["#FF9900", "#FFC499"])  # Kolorowy ciąg pomarańczowy
-                        fig_pasywa.update_traces(hole=.4)  # Ustawienie otworu w środku donutu
-                        st.plotly_chart(fig_pasywa)
-                # =====================
-                # WYKRESY - PLOTLY
-                # =====================
-
-                tab1, tab2, tab3= st.tabs([
-                "Wskaźniki Rentowności",
-                "Wskaźniki zadłużenia",
-                "Wskaźniki płynności",
-                ])
-
-                with tab1:
-                    col1, col2, col3 = st.columns(3)
-                    col1.metric("ROE", f"{ROE:.2%}" if ROE else "Brak danych")
-                    col2.metric("ROA", f"{ROA:.2%}" if ROA else "Brak danych")
-                    col3.metric("Rent. aktywów trwałych", f"{rent_trwal:.2%}" if rent_trwal else "Brak danych")
-                with tab2:
-                    col4, col5, col6 = st.columns(3)
-                    col4.metric("Bieżąca płynność", f"{current_ratio:.2f}" if current_ratio else "Brak danych")
-                    col5.metric("Szybka płynność", f"{quick_ratio:.2f}" if quick_ratio else "Brak danych")
-                    col6.metric("Płynność gotówkowa", f"{cash_ratio:.2f}" if cash_ratio else "Brak danych")
-                with tab3:
-                    col7, col8, col9 = st.columns(3)
-                    col7.metric("Zadłużenie ogólne", f"{debt_to_assets:.2%}" if debt_to_assets else "Brak danych")
-                    col8.metric("Zadł. do kapitału", f"{debt_to_equity:.2f}" if debt_to_equity else "Brak danych")
-                    col9.metric("Dług długoterm.", f"{long_term_debt_share:.2%}" if long_term_debt_share else "Brak danych")
                 if st.session_state.liczba_okresow > 1:
-                    df_source = st.session_state.modified_df if 'modified_df' in st.session_state else st.session_state.df_bilans
-                    # Obsługa wielu okresów
-                
-                    # Zakładamy kolumny Kwota 1..N
-                    val_cols = [f"Kwota {i}" for i in range(1, st.session_state.liczba_okresow + 1)]
+                    df_source = st.session_state.modified_df if st.session_state.df1 is None else st.session_state.df1
+
+            
+                    # Zakładamy, że kolumny Kwota 1, Kwota 2, ..., Kwota N odpowiadają kolejnym okresom
+                    val_cols = [f"Kwota {i}"
+                                for i in range(1, st.session_state.liczba_okresow + 1)]
                     long_df = df_source.melt(
                         id_vars=['Nazwa pozycji'],
                         value_vars=val_cols,
                         var_name='Okres',
                         value_name='Kwota'
                     )
+                    # Period numbering to real labels
                     long_df['Okres'] = long_df['Okres'].str.replace('Kwota ', '').astype(int)
 
-                    # Obliczenie wskaźników w czasie
+                    # Przykładowe wskaźniki do śledzenia w czasie
                     metrics = {
-                        'ROE': ('Zysk (strata) netto', 'Kapitał (fundusz) własny'),
-                        'ROA': ('Zysk (strata) netto', 'AKTYWA razem (suma poz. A i B i C i D)'),
-                        'Płynność bieżąca': ('Aktywa obrotowe', 'Zobowiązania krótkoterminowe, w tym:'),
+                        'Bieżąca płynność': ('Aktywa obrotowe, w tym:', 'Zobowiązania i rezerwy na zobowiązania, w tym:'),
+                        'Dług do kapitału':    ('Zobowiązania i rezerwy na zobowiązania, w tym:', 'Kapitał (fundusz) własny, w tym:'),
+                        'Udział kapitału':      ('Kapitał (fundusz) własny, w tym:', 'Aktywa razem'),
                     }
+
                     fig = go.Figure()
                     for name, (num, den) in metrics.items():
                         num_df = long_df[long_df['Nazwa pozycji'] == num]
                         den_df = long_df[long_df['Nazwa pozycji'] == den]
-                        merged = pd.merge(num_df, den_df, on='Okres', suffixes=('_num','_den'))
+                        merged = pd.merge(num_df, den_df, on='Okres', suffixes=('_num', '_den'))
                         merged['Value'] = merged['Kwota_num'] / merged['Kwota_den']
                         fig.add_trace(go.Scatter(
                             x=merged['Okres'],
@@ -622,13 +439,196 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
                         ))
 
                     fig.update_layout(
-                        title='Wskaźniki finansowe w czasie (Mały bilans)',
+                        title='Wskaźniki finansowe w czasie (Mikrobilans)',
                         xaxis_title='Okres',
                         yaxis_title='Wartość wskaźnika',
                         legend_title='Wskaźniki'
                     )
                     fig.update_xaxes(autorange='reversed')
                     st.plotly_chart(fig)
+    
+
+
+        if st.session_state.bilans_method == "mały bilans":
+            if 'modified_df' in st.session_state:
+                df = st.session_state.modified_df
+            if 'df_bilans' in st.session_state:
+                df = st.session_state.df_bilans
+            # Agregacja
+            df_pivot = df.pivot_table(index='Nazwa pozycji', values='Kwota 1', aggfunc='sum')
+
+            def get_value(position):
+                return df_pivot.loc[position, 'Kwota 1'] if position in df_pivot.index else 0
+
+            # Dane wejściowe
+            aktywa_razem = get_value('AKTYWA razem (suma poz. A i B i C i D)')
+            kapital_wlasny = get_value('Kapitał (fundusz) własny')
+            zysk_netto = get_value('Zysk (strata) netto')
+            aktywa_trwale = get_value('Aktywa trwałe')
+            aktywa_obrotowe = get_value('Aktywa obrotowe')
+            zobowiazania_krotk = get_value('Zobowiązania krótkoterminowe, w tym:')
+            zobowiazania_dlugot = get_value('Zobowiązania długoterminowe, w tym:')
+            rezerwy = get_value('Rezerwy na zobowiązania, w tym:')
+            srodki_pieniezne = get_value('środki pieniężne w kasie i na rachunkach')
+            zapasy = get_value('Zapasy')
+
+            zobowiazania_ogolem = zobowiazania_krotk + zobowiazania_dlugot + rezerwy
+
+            # Obliczenia
+            ROE = zysk_netto / kapital_wlasny if kapital_wlasny else None
+            ROA = zysk_netto / aktywa_razem if aktywa_razem else None
+            rent_trwal = zysk_netto / aktywa_trwale if aktywa_trwale else None
+
+            current_ratio = aktywa_obrotowe / zobowiazania_krotk if zobowiazania_krotk else None
+            quick_ratio = (aktywa_obrotowe - zapasy) / zobowiazania_krotk if zobowiazania_krotk else None
+            cash_ratio = srodki_pieniezne / zobowiazania_krotk if zobowiazania_krotk else None
+
+            debt_to_assets = zobowiazania_ogolem / aktywa_razem if aktywa_razem else None
+            debt_to_equity = zobowiazania_ogolem / kapital_wlasny if kapital_wlasny else None
+            long_term_debt_share = zobowiazania_dlugot / zobowiazania_ogolem if zobowiazania_ogolem else None
+
+            c0, c1 = st.columns([3,5])
+            with c0:
+                # filtruj dane
+                df_filtered = df[df['Nazwa pozycji'].isin(['AKTYWA razem (suma poz. A i B i C i D)', 'PASYWA razem (suma poz. A i B)'])]
+                nazwa_pozycji_map = {
+                    'AKTYWA razem (suma poz. A i B i C i D)': 'Aktywa',
+                    'PASYWA razem (suma poz. A i B)': 'Pasywa'
+                }
+
+                df_filtered['Nazwa pozycji'] = df_filtered['Nazwa pozycji'].map(nazwa_pozycji_map)
+
+                # twórz wykres słupkowy
+                fig = px.bar(df_filtered, x='Nazwa pozycji', y='Kwota 1',height=400)
+                st.write('                  Aktywa vs Pasywa')
+                # wyświetl wykres
+                st.plotly_chart(fig)
+
+                aktywa_value = df_filtered.loc[df_filtered['Nazwa pozycji'] == 'Aktywa', 'Kwota 1'].values[0]
+                pasywa_value = df_filtered.loc[df_filtered['Nazwa pozycji'] == 'Pasywa', 'Kwota 1'].values[0]
+
+                #if aktywa_value == pasywa_value:
+                #    st.success("Aktywa i pasywa się zgadzają")
+            # else:
+                #   st.warning("Aktywa i pasywa się nie zgadzają")
+            with c1:
+                tab1, tab2, tab3= st.tabs([
+                'Wskaźnik płynności bieżącej',
+                "Struktura Aktywów",
+                "Struktura Pasywów"
+                ])
+            
+                aktywa_data = pd.DataFrame({
+                    'Kategoria': ['Aktywa trwałe', 'Aktywa obrotowe'],
+                    'Wartość': [aktywa_trwale, aktywa_obrotowe]
+                })
+
+                with tab1:
+                    if current_ratio:
+                        fig = go.Figure(go.Indicator(
+                            mode = "gauge+number+delta",
+                            value = current_ratio,
+                            title = {'text': f'Wskaźnik bieżącej płynności: {current_ratio:.2f}'},
+                            delta = {'reference': 1.5, 'increasing': {'color': "#2ecc71"}, 'decreasing': {'color': "#ff4d4d"}},
+                            gauge = {
+                                'axis': {'range': [0, 2], 'visible': True},
+                                'bar': {'color': "#2ecc71" if current_ratio >= 1 else "#ff4d4d"},
+                                'bgcolor': "white",
+                                'borderwidth': 2,
+                                'bordercolor': "gray",
+                                'steps': [
+                                    {'range': [0, 1.5], 'color': "#ff4d4d"},
+                                    {'range': [1.5, 2], 'color': "#2ecc71"}],
+                            }
+                        ))
+                        fig.update_layout(height=370)
+                        st.plotly_chart(fig)
+                    else:
+                        st.write("Brak danych do wyliczenia wskaźnika płynności.")
+
+                # Wykres donut aktywów
+                with tab2:
+                    fig_aktywa = px.pie(aktywa_data, names='Kategoria', values='Wartość', height=400, 
+                                        color_discrete_sequence=["#7A288A", "#C7B8EA"])  # Kolorowy ciąg fioletowy
+                    fig_aktywa.update_traces(hole=.4)  # Ustawienie otworu w środku donutu
+                    st.plotly_chart(fig_aktywa)
+
+                # Wykres donut pasywów
+                with tab3:
+                    pasywa_data = pd.DataFrame({
+                        'Kategoria': ['Kapitał własny', 'Zobowiązania + rezerwy'],
+                        'Wartość': [kapital_wlasny, zobowiazania_ogolem]
+                    })
+                    fig_pasywa = px.pie(pasywa_data, names='Kategoria', values='Wartość', height=400, 
+                                        color_discrete_sequence=["#FF9900", "#FFC499"])  # Kolorowy ciąg pomarańczowy
+                    fig_pasywa.update_traces(hole=.4)  # Ustawienie otworu w środku donutu
+                    st.plotly_chart(fig_pasywa)
+            # =====================
+            # WYKRESY - PLOTLY
+            # =====================
+
+            tab1, tab2, tab3= st.tabs([
+            "Wskaźniki Rentowności",
+            "Wskaźniki zadłużenia",
+            "Wskaźniki płynności",
+            ])
+
+            with tab1:
+                col1, col2, col3 = st.columns(3)
+                col1.metric("ROE", f"{ROE:.2%}" if ROE else "Brak danych")
+                col2.metric("ROA", f"{ROA:.2%}" if ROA else "Brak danych")
+                col3.metric("Rent. aktywów trwałych", f"{rent_trwal:.2%}" if rent_trwal else "Brak danych")
+            with tab2:
+                col4, col5, col6 = st.columns(3)
+                col4.metric("Bieżąca płynność", f"{current_ratio:.2f}" if current_ratio else "Brak danych")
+                col5.metric("Szybka płynność", f"{quick_ratio:.2f}" if quick_ratio else "Brak danych")
+                col6.metric("Płynność gotówkowa", f"{cash_ratio:.2f}" if cash_ratio else "Brak danych")
+            with tab3:
+                col7, col8, col9 = st.columns(3)
+                col7.metric("Zadłużenie ogólne", f"{debt_to_assets:.2%}" if debt_to_assets else "Brak danych")
+                col8.metric("Zadł. do kapitału", f"{debt_to_equity:.2f}" if debt_to_equity else "Brak danych")
+                col9.metric("Dług długoterm.", f"{long_term_debt_share:.2%}" if long_term_debt_share else "Brak danych")
+            if st.session_state.liczba_okresow > 1:
+                df_source = st.session_state.modified_df if 'modified_df' in st.session_state else st.session_state.df_bilans
+                # Obsługa wielu okresów
+            
+                # Zakładamy kolumny Kwota 1..N
+                val_cols = [f"Kwota {i}" for i in range(1, st.session_state.liczba_okresow + 1)]
+                long_df = df_source.melt(
+                    id_vars=['Nazwa pozycji'],
+                    value_vars=val_cols,
+                    var_name='Okres',
+                    value_name='Kwota'
+                )
+                long_df['Okres'] = long_df['Okres'].str.replace('Kwota ', '').astype(int)
+
+                # Obliczenie wskaźników w czasie
+                metrics = {
+                    'ROE': ('Zysk (strata) netto', 'Kapitał (fundusz) własny'),
+                    'ROA': ('Zysk (strata) netto', 'AKTYWA razem (suma poz. A i B i C i D)'),
+                    'Płynność bieżąca': ('Aktywa obrotowe', 'Zobowiązania krótkoterminowe, w tym:'),
+                }
+                fig = go.Figure()
+                for name, (num, den) in metrics.items():
+                    num_df = long_df[long_df['Nazwa pozycji'] == num]
+                    den_df = long_df[long_df['Nazwa pozycji'] == den]
+                    merged = pd.merge(num_df, den_df, on='Okres', suffixes=('_num','_den'))
+                    merged['Value'] = merged['Kwota_num'] / merged['Kwota_den']
+                    fig.add_trace(go.Scatter(
+                        x=merged['Okres'],
+                        y=merged['Value'],
+                        mode='lines+markers',
+                        name=name
+                    ))
+
+                fig.update_layout(
+                    title='Wskaźniki finansowe w czasie (Mały bilans)',
+                    xaxis_title='Okres',
+                    yaxis_title='Wartość wskaźnika',
+                    legend_title='Wskaźniki'
+                )
+                fig.update_xaxes(autorange='reversed')
+                st.plotly_chart(fig)
 
 
     if __name__ == "__main__":
