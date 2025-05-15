@@ -3,7 +3,7 @@ import plotly.express as px
 import pandas as pd
 import numpy as np
 import plotly.graph_objects as go
-
+import json
 
 st.logo("logo_klb.png")
 st.set_page_config(layout='wide')
@@ -24,7 +24,7 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
             st.warning("Najpierw wczytaj dane z Bilansu")
             return
 
-        if 'concatenated_df' in st.session_state or 'df_bilans' in st.session_state and st.session_state.bilans_method =='standardowy bilans':
+        if st.session_state.bilans_method =='standardowy bilans':
             if 'concatenated_df' in st.session_state:
                 df0 = st.session_state.concatenated_df
                 def preprocess_df1(df0):
@@ -447,7 +447,63 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
                     fig.update_xaxes(autorange='reversed')
                     st.plotly_chart(fig)
     
+                
+                # 1) Zbieramy obliczone metryki:
+                metrics = {
+                    "current_ratio": current_ratio,
+                    "debt_to_equity": debt_to_equity,
+                    "equity_ratio": equity_ratio,
+                    "inventory_ratio": inventory_ratio,
+                    "receivables_ratio": receivables_ratio,
+                    "working_capital": working_capital
+                }
 
+                # 2) Surowe dane do wykresów:
+                charts = {
+                    "bar_assets_financing": {
+                        "x": ["Trwałe", "Obrotowe"],
+                        "series": {
+                            "Aktywa": [aktywa_trwale, aktywa_obrotowe],
+                            "Finansowanie": [kapital_wlasny, zobowiazania]
+                        }
+                    },
+                    "pie_current_assets": {
+                        "labels": ["Zapasy", "Należności", "Inne"],
+                        "values": [
+                            zapasy,
+                            naleznosci,
+                            max(0, aktywa_obrotowe - zapasy - naleznosci)
+                        ]
+                    },
+                }
+
+                # (opcjonalnie) 3) Dane historyczne dla wykresu liniowego:
+                if st.session_state.liczba_okresow > 1:
+                    # ... przygotowujesz long_df tak jak dotychczas ...
+                    time_series = {}
+                    for name, (num, den) in metrics.items():
+                        # tu name powinno być unikalne, np. "current_ratio", "debt_to_equity"...
+                        num_df = long_df[long_df['Nazwa pozycji'] == num]
+                        den_df = long_df[long_df['Nazwa pozycji'] == den]
+                        merged = pd.merge(num_df, den_df, on='Okres', suffixes=('_num','_den'))
+                        merged['value'] = merged['Kwota_num'] / merged['Kwota_den']
+                        time_series[name] = {
+                            "periods": merged['Okres'].tolist(),
+                            "values": merged['value'].tolist()
+                        }
+                    charts["timeseries"] = time_series
+
+                # 4) Budujemy finalny kontekst dla prompta:
+                context = {
+                    "periods": st.session_state.liczba_okresow,
+                    "metrics": metrics,
+                    "charts": charts,
+                    "notes": st.session_state.notes if "notes" in st.session_state else ""
+                }
+
+                # 5) Serializujemy do JSON — to jedno źródło prawdy, które zobaczy LLM:
+                json_context = json.dumps(context, ensure_ascii=False)
+                st.json(json_context)
 
         if st.session_state.bilans_method == "mały bilans":
             if 'modified_df' in st.session_state:
