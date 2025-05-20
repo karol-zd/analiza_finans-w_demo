@@ -1,7 +1,8 @@
 import streamlit as st
 import pandas as pd
 from utils import dataframe_manipulation , mikro_bilans_conversion , mały_bilans_conversion,transform_large_bilans
-from openai import OpenAI
+from langfuse.decorators import observe
+from langfuse import openai
 
 
 
@@ -22,7 +23,7 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
         if "df1" not in st.session_state:
                 st.session_state.df1 = None
         
-        st.header("Wczytanie danych z Bilansu")
+        st.title("Wczytanie danych z Bilansu")
         if "error" not in st.session_state:
             st.session_state.error = None
 
@@ -125,8 +126,9 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
                 )
             with col2:
                 st.write('W taki sposób należy skopiować liczby:')
-                obraz_excel = "excel.png"  # nazwa pliku obrazu
-                st.image(obraz_excel)
+                data = 'Nagrywanie ekranu 2025-05-20 141811.mp4'
+                st.video(open(data, 'rb'), format="video/mp4", start_time=0,loop=True,autoplay=True,muted=True, end_time=52)
+
 
             # Wybór liczby okresów (np. miesięcy)
             liczba_okresow = st.selectbox("Ile punktów danych chcesz dodać (np. miesięcy)?", list(range(1, 13)))

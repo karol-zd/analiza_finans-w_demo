@@ -64,7 +64,7 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
         2. Wczytanie danych z rachunku wyników 
         3. Analiza Bilansu 
         4. Analiza Rachunku wyników  
-        5. Rachunek + Bilans  
+        5. Raport AI
 
         """
     )

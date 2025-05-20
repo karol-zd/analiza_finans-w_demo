@@ -17,7 +17,7 @@ is_logged_in = st.experimental_user.get("is_logged_in")
 if is_logged_in == True and st.experimental_user.get("email_verified") and st.experimental_user.get("email") in emails_list:
 
     def main():
-        st.header("Wczytanie danych z Rachunku Wyników")
+        st.title("Wczytanie danych z Rachunku Wyników")
         st.session_state.error_rw = 0
 
 
@@ -277,7 +277,7 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
 
             if st.session_state.error_rw == 1:
                 
-                st.title("Uzupełnianie danych finansowych")
+                st.subheader("Uzupełnianie danych finansowych")
 
                 # 🔁 Inicjalizacja danych w session_state
                 if "df" not in st.session_state:
@@ -293,8 +293,10 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
                     )
                 with col2:
                     st.write('W taki sposób należy skopiować liczby:')
-                    obraz_excel = "excel.png"  # nazwa pliku obrazu
-                    st.image(obraz_excel)
+                    data = 'Nagrywanie ekranu 2025-05-20 141811.mp4'
+                    st.video(open(data, 'rb'), format="video/mp4", start_time=0,loop=True,autoplay=True,muted=True, end_time=52)
+                    # obraz_excel = "excel.png"  # nazwa pliku obrazu
+                    #st.image(obraz_excel)
 
 
 
@@ -341,7 +343,7 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
                         
             
 
-        st.title("Uzupełnianie danych finansowych")
+        st.subheader("Uzupełnianie danych finansowych")
 
         # 🔁 Inicjalizacja danych w session_state
         if "df" not in st.session_state:
@@ -357,8 +359,8 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
             )
         with col2:
             st.write('W taki sposób należy skopiować liczby:')
-            obraz_excel = "excel.png"  # nazwa pliku obrazu
-            st.image(obraz_excel)
+            data = 'Nagrywanie ekranu 2025-05-20 141811.mp4'
+            st.video(open(data, 'rb'), format="video/mp4", start_time=0,loop=True,autoplay=True,muted=True, end_time=52)
 
 
 
