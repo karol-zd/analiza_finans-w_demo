@@ -3,6 +3,7 @@ import pandas as pd
 from utils import dataframe_manipulation , mikro_bilans_conversion , mały_bilans_conversion,transform_large_bilans
 from langfuse.decorators import observe
 from langfuse import openai
+import re
 
 
 
@@ -20,6 +21,7 @@ is_logged_in = st.experimental_user.get("is_logged_in")
 if is_logged_in == True and st.experimental_user.get("email_verified") and st.experimental_user.get("email") in emails_list:
 
     def main():
+
         if "df1" not in st.session_state:
                 st.session_state.df1 = None
         
@@ -91,6 +93,9 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
                         st.dataframe(concatenated_df)
                     if st.session_state.error == None:
                         st.success("Przetwarzanie zakończone! Możesz już przejść do Analizy :)")
+                        st.write('')
+                        st.info('Chcesz zmienić dane, wkradł się jakiś błąd? Odśwież strone i wczytaj je ręcznie.')
+                        st.write('')
 
                     
 
@@ -113,70 +118,72 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
 
             
                     
-                
-        if st.session_state.error == "True" or accounting_method == "Mały Bilans" or accounting_method == "Mikro Bilans":
-            st.title("Uzupełnianie danych finansowych")
-            col1, col2  = st.columns([2,4])
-            with col1:
-                # Wklejone liczby
-                input_kwoty = st.text_area(
-                    "Wklej kolumnę z liczbami", 
-                    height=300,
-                    placeholder="W takim formacie:\n10000\n8500\n1200\n...\n\n\n\n (Przy kilku okresach, pierwszy wklej ten aktualny)"
-                )
-            with col2:
-                st.write('W taki sposób należy skopiować liczby:')
-                data = 'Nagrywanie ekranu 2025-05-20 141811.mp4'
-                st.video(open(data, 'rb'), format="video/mp4", start_time=0,loop=True,autoplay=True,muted=True, end_time=52)
+    
+        st.subheader("Uzupełnianie danych finansowych")
+        col1, col2  = st.columns([2,4])
+        with col1:
+            # Wklejone liczby
+            input_kwoty = st.text_area(
+                "Wklej kolumnę z liczbami", 
+                height=300,
+                placeholder="W takim formacie:\n10000\n8500\n1200\n...\n\n\n\n (Przy kilku okresach, pierwszy wklej ten aktualny)"
+            )
+            if input_kwoty and not re.match("^[0-9\s\.,-]+(\.[0-9]+)?$", input_kwoty):
+                st.warning("Wklejone dane zawierają litery. Proszę wkleić tylko liczby.")
+                input_kwoty = None
+        with col2:
+            st.write('W taki sposób należy skopiować liczby:')
+            data = 'Nagrywanie ekranu 2025-05-20 141811.mp4'
+            st.video(open(data, 'rb'), format="video/mp4", start_time=0,loop=True,autoplay=True,muted=True, end_time=52)
 
 
-            # Wybór liczby okresów (np. miesięcy)
-            liczba_okresow = st.selectbox("Ile punktów danych chcesz dodać (np. miesięcy)?", list(range(1, 13)))
-            st.session_state.liczba_okresow = liczba_okresow
-            # Przycisk do przetwarzania danych
-            if st.button("Utwórz tabelę"):
-                # Podział na bloki (każdy blok = dane z jednego okresu)
-                bloki = input_kwoty.strip().split("\n\n")
+        # Wybór liczby okresów (np. miesięcy)
+        liczba_okresow = st.selectbox("Ile punktów danych chcesz dodać (np. miesięcy)?", list(range(1, 13)))
+        st.session_state.liczba_okresow = liczba_okresow
+        # Przycisk do przetwarzania danych
+        if st.button("Utwórz tabelę"):
+            # Podział na bloki (każdy blok = dane z jednego okresu)
+            bloki = input_kwoty.strip().split("\n\n")
 
-                if len(bloki) != st.session_state.liczba_okresow:
-                    st.error(f"Podano {len(bloki)} bloków danych, ale wybrano {st.session_state.liczba_okresow} okresów. Oddziel każdy blok pustą linią.")
+            if len(bloki) != st.session_state.liczba_okresow:
+                st.error(f"Podano {len(bloki)} bloków danych, ale wybrano {st.session_state.liczba_okresow} okresów. Oddziel każdy blok pustą linią.")
+            else:
+                poprawne = True
+                kolumny_kwot = []
+
+                for i, blok in enumerate(bloki):
+                    linie = [l.strip().replace(" ", "").replace(",", ".") for l in blok.strip().split("\n") if l.strip()]
+                    if len(linie) != len(nazwy_pozycji):
+                        st.error(f"Blok {i+1} zawiera {len(linie)} wartości zamiast {len(nazwy_pozycji)}.")
+                        poprawne = False
+                        break
+                    kolumny_kwot.append([float(k) if k.replace('.', '', 1).isdigit() else k for k in linie])
+
+                if poprawne:
+                    data = {"Nazwa pozycji": nazwy_pozycji}
+                    for i in range(st.session_state.liczba_okresow):
+                        data[f"Kwota {i+1}"] = kolumny_kwot[i]
+                    st.session_state.df1 = pd.DataFrame(data)
+
+        # Wyświetlenie edytowalnej tabeli, jeśli już jest zainicjowana
+        if st.session_state.get("df1") is not None:
+            st.subheader("Zweryfikuj lub edytuj dane:")
+            st.session_state.df1 = st.data_editor(
+                st.session_state.df1,
+                num_rows="fixed",
+                use_container_width=True
+            )
+
+        # Przycisk do zatwierdzenia danych
+        if st.session_state.get("df1") is not None:
+            if st.button("Zatwierdź dane"):
+                if st.session_state.bilans_method == 'mały bilans' or st.session_state.bilans_method == 'mikro bilans':
+                    st.session_state.df_bilans = st.session_state.df1.copy()
                 else:
-                    poprawne = True
-                    kolumny_kwot = []
-
-                    for i, blok in enumerate(bloki):
-                        linie = [l.strip().replace(" ", "").replace(",", ".") for l in blok.strip().split("\n") if l.strip()]
-                        if len(linie) != len(nazwy_pozycji):
-                            st.error(f"Blok {i+1} zawiera {len(linie)} wartości zamiast {len(nazwy_pozycji)}.")
-                            poprawne = False
-                            break
-                        kolumny_kwot.append([float(k) if k.replace('.', '', 1).isdigit() else k for k in linie])
-
-                    if poprawne:
-                        data = {"Nazwa pozycji": nazwy_pozycji}
-                        for i in range(st.session_state.liczba_okresow):
-                            data[f"Kwota {i+1}"] = kolumny_kwot[i]
-                        st.session_state.df1 = pd.DataFrame(data)
-
-            # Wyświetlenie edytowalnej tabeli, jeśli już jest zainicjowana
-            if st.session_state.get("df1") is not None:
-                st.subheader("Zweryfikuj lub edytuj dane:")
-                st.session_state.df1 = st.data_editor(
-                    st.session_state.df1,
-                    num_rows="fixed",
-                    use_container_width=True
-                )
-
-            # Przycisk do zatwierdzenia danych
-            if st.session_state.get("df1") is not None:
-                if st.button("Zatwierdź dane"):
-                    if st.session_state.bilans_method == 'mały bilans' or st.session_state.bilans_method == 'mikro bilans':
-                        st.session_state.df_bilans = st.session_state.df1.copy()
-                    else:
-                        st.session_state.df_bilans = transform_large_bilans(st.session_state.df1)
-            
-                    st.dataframe(st.session_state.df_bilans)
-                    st.success("Dane zostały zatwierdzone!")
+                    st.session_state.df_bilans = transform_large_bilans(st.session_state.df1)
+        
+                st.dataframe(st.session_state.df_bilans)
+                st.success("Dane zostały zatwierdzone!")
 
 
     if __name__ == "__main__":

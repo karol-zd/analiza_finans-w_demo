@@ -54,7 +54,7 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
                     )
                     return df0.sort_values('time', ascending=False)
                 df0 = preprocess_df2(df0.copy())
-                st.dataframe(df0)
+                
 
             # Ensure the 'miesiąc' column is integer
             df0['miesiąc'] = df0['miesiąc'].astype(int)
@@ -615,7 +615,7 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
                         ]
                     },
                 }
-                notes = 'detale potrzebne aby miał wiedze na temat ile dane wskaźnika to dobrze a ile źle'
+                notes = ''
 
                 
                 # 3) Przygotowanie danych do wykresów w czasie (jeśli jest więcej niż 1 okres)
@@ -670,7 +670,7 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
                 # 5) Serializujemy do JSON — to jedno źródło prawdy, które zobaczy LLM:
                 json_context = json.dumps(context, ensure_ascii=False)
                 st.session_state.json_bilans = json_context
-                st.json(json_context)
+              
 
         if st.session_state.bilans_method == "mały bilans":
             if 'modified_df' in st.session_state:
@@ -754,14 +754,14 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
                             title = {'text': f'Wskaźnik bieżącej płynności: {current_ratio:.2f}'},
                             delta = {'reference': 1.5, 'increasing': {'color': "#2ecc71"}, 'decreasing': {'color': "#ff4d4d"}},
                             gauge = {
-                                'axis': {'range': [0, 2], 'visible': True},
-                                'bar': {'color': "#2ecc71" if current_ratio >= 1 else "#ff4d4d"},
+                                'axis': {'range': [-1, 10], 'visible': True},
+                                'bar': {'color': "#000000" if current_ratio >= 1 else "#000000"},
                                 'bgcolor': "white",
                                 'borderwidth': 2,
                                 'bordercolor': "gray",
                                 'steps': [
-                                    {'range': [0, 1.5], 'color': "#ff4d4d"},
-                                    {'range': [1.5, 2], 'color': "#2ecc71"}],
+                                    {'range': [-1, 1.5], 'color': "#ff4d4d"},
+                                    {'range': [1.5, 10], 'color': "#2ecc71"}],
                             }
                         ))
                         fig.update_layout(height=370)

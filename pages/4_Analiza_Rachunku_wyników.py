@@ -23,7 +23,7 @@ is_logged_in = st.experimental_user.get("is_logged_in")
 if is_logged_in == True and st.experimental_user.get("email_verified") and st.experimental_user.get("email") in emails_list:
     def main():
         if st.session_state.rw_method == "Standardowy Porównawczy":
-            st.header("Analiza Rachunku Wyników")
+        
 
 
             if 'rw_concatenated_df' not in st.session_state and 'rw_df' not in st.session_state:
@@ -103,7 +103,7 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
                     x='time',
                     y='Value',
                     title='Suma Przychodów netto ze sprzedaży (m-c)',
-                    color_discrete_sequence=['green']
+                    
                 )
                 # Hide x-axis labels but keep the grid structure
                 fig.update_xaxes(
@@ -140,7 +140,7 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
             # Tab1: Zysk netto
             with tab1:
                 filtered_df = df[df['Longest String'] == 'Zysk (strata) netto (I-J-K)']
-                fig = px.bar(
+                fig = px.line(
                     filtered_df,
                     x='time',
                     y='Value',
@@ -149,7 +149,7 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
                 )
                         # Hide x-axis labels but keep the grid structure
                 fig.update_xaxes(
-                    showticklabels=False,  # This hides the month labels
+                    showticklabels=True,  # This hides the month labels
                     title_text=None  # Removes the x-axis title completely
                 )
                 st.plotly_chart(fig)
@@ -157,7 +157,7 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
             # Tab2: Koszty działalności operacyjnej
             with tab2:
                 filtered_df = df[df['Longest String'] == 'Koszty działalności operacyjnej']
-                fig = px.bar(
+                fig = px.line(
                     filtered_df,
                     x='time',
                     y='Value',
@@ -166,7 +166,7 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
                 )
                         # Hide x-axis labels but keep the grid structure
                 fig.update_xaxes(
-                    showticklabels=False,  # This hides the month labels
+                    showticklabels=True,  # This hides the month labels
                     title_text=None  # Removes the x-axis title completely
                 )
                 st.plotly_chart(fig)
@@ -316,18 +316,17 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
 
 
             if st.session_state.rw_method == "Mikro":
-
-                st.title("Analiza mikro RZiS")
+                st.write('')
 
                 # 1) Słownik nazw pozycji, których potrzebujemy
                 positions = {
-                    'rev':       "Przychody podstawowej działalności operacyjnej i zrównane z nimi, w tym:",
+                    'rev':       "Przychody podstawowej działalności operacyjnej",
                     'cost':      "Koszty podstawowej działalności operacyjnej",
                     'oth_rev':   "Pozostałe przychody i zyski, w tym:",
                     'oth_cost':  "Pozostałe koszty i straty, w tym:",
                     'tax':       "Podatek dochodowy",
                     'net':       "Zysk/strata netto (A-B+C-D-E) (dla jednostek mikro, o których mowa w art.3 ust la pkt 1,2a,3, 4 i 5  oraz ust. 1b ustawy o rachunkowości)",
-                    'net_tot':   "Wynik finansowy netto ogółem (A-B+C-D-E) (dla jednostek mikro, o których mowa w art.3 ust.1a pkt 2 ustawy o rachunkowości), w tym:"
+                    'net_tot':   "Wynik finansowy netto ogółem"
                 }
 
                 # 2) Helper który pobiera wartość, zwraca 0 gdy brak
@@ -347,7 +346,7 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
                 }
 
                 # 5) Rozkładamy UI na dwie kolumny
-                k1, k2 = st.columns([4, 3])
+                k1, k2 = st.columns([3, 3])
 
                 with k1:
                     # — poziomy bar chart (zawsze widoczny)
@@ -372,7 +371,7 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
                     ))
                     fig_bar.update_layout(
                         title=f"Pozycje RZiS – okres {latest}",
-                        xaxis_title='Kwota (zł)', height=400, margin=dict(l=150)
+                        xaxis_title='Kwota (zł)', height=500, margin=dict(l=150)
                     )
                     st.plotly_chart(fig_bar)
 
@@ -387,15 +386,15 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
                         'Wartość':   [vals['rev'], vals['oth_rev'], vals['net_tot']]
                     }
 
-                    fig_koszty = px.pie(koszty, names='Koszty', values='Wartość', title="Struktura Kosztów", hole=0.4)
-                    fig_przychody = px.pie(przychody, names='Przychody', values='Wartość', title="Struktura Przychodów", hole=0.4)
+                    fig_koszty = px.pie(koszty, names='Koszty', values='Wartość', hole=0.4)
+                    fig_przychody = px.pie(przychody, names='Przychody', values='Wartość', hole=0.4)
 
-                    tab1, tab2 = st.tabs(["Koszty", "Przychody"])
+                    tab1, tab2 = st.tabs(["Struktura Kosztów", "Struktura Przychodów"])
                     with tab1:
-                        fig_koszty.update_layout(showlegend=False, width=500, height=400)
+                        fig_koszty.update_layout( width=500, height=500)
                         st.plotly_chart(fig_koszty)
                     with tab2:
-                        fig_przychody.update_layout(showlegend=False, width=500, height=400)
+                        fig_przychody.update_layout(width=500, height=500)
                         st.plotly_chart(fig_przychody)
 
                 # 6) Metryki / wskaźniki jako liczby
@@ -553,19 +552,20 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
                 net = vals['profit_net']
 
 
-                k1,k2 = st.columns([4,3])
+                k1,k2 = st.columns([2,5])
 
                 margins = {
                     'Marża brutto': gross / rev * 100 if rev else 0,
                     'Marża operacyjna': vals['op_profit'] / rev * 100 if rev else 0,
                     'Marża netto': net / rev * 100 if rev else 0
                 }
-                with k1:
+                with k2:
                     # Wykres słupkowy - struktura kosztów dla ostatniego okresu
                     fig_bar = px.bar(
                         x=['Przychody', 'Koszty P+T+M', 'Koszty sprzedaży', 'Koszty ogólne', 'Zysk oper.'],
                         y=[rev, -vals['cogs'], -vals['selling'], -vals['admin'], gross],
-                        title=f"Struktura RZiS za okres {latest}"
+                        title=f"Struktura RZiS za ostatni okres",
+                        orientation='v'
                     )
                     fig_bar.update_layout(yaxis_title='Kwota')
                     fig_bar.update_traces(marker_color=['blue' if y >= 0 else 'red' for y in [rev, -vals['cogs'], -vals['selling'], -vals['admin'], gross]])
@@ -587,31 +587,36 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
                 fig_koszty = px.pie(koszty, names='Koszty', values='Wartość')
                 fig_przychody = px.pie(przychody, names='Przychody', values='Wartość')
 
-                with k2:
-                    tab1, tab2 = st.tabs(["Struktura Kosztów", "Struktura Przychodów"])
-                    with tab1:
-                    # Wyświetlanie piechartów w Streamlit
-                        fig_koszty.update_layout(showlegend=False, width=500, height=400)
-                        st.write("Struktura kosztów")
-                        st.plotly_chart(fig_koszty)
-                    with tab2:
-                        fig_przychody.update_layout(showlegend=False, width=500, height=400)
-                        st.write("Struktura przychodów")
-                        st.plotly_chart(fig_przychody)
+                with k1:
+                    # Wskaźniki - liczby w formie wykresu Indicator (Plotly Graph Objects)
+                    fig_ind = go.Figure()
+                    for i, (name, val) in enumerate(margins.items()):
+                        fig_ind.add_trace(go.Indicator(
+                            mode="number+delta",
+                            value=val,
+                            number={'suffix': "%"},
+                            title={'text': name},
+                            domain={'x': [0, 1], 'y': [i/3, (i+1)/3]}
+                        ))
+                    fig_ind.update_layout(height=500, title='Marże')
+                    st.plotly_chart(fig_ind)
+                        
+             
 
+                tab1, tab2 = st.tabs(["Struktura Kosztów", "Struktura Przychodów"])
+                with tab1:
+                    fig_koszty.update_layout( title='Struktura kosztów',
+                            legend=dict(
+                                orientation="v" 
+                            )
+                        )
 
-            # Wskaźniki - liczby w formie wykresu Indicator (Plotly Graph Objects)
-                fig_ind = go.Figure()
-                for i, (name, val) in enumerate(margins.items()):
-                    fig_ind.add_trace(go.Indicator(
-                        mode="number+delta",
-                        value=val,
-                        number={'suffix': "%"},
-                        title={'text': name},
-                        domain={'x': [i/3, (i+1)/3], 'y': [0, 1]}
-                    ))
-                fig_ind.update_layout(height=200)
-                st.plotly_chart(fig_ind)
+                    
+                    st.plotly_chart(fig_koszty)
+                with tab2:
+                    fig_przychody.update_layout( title='Struktura przychodów')
+                    st.plotly_chart(fig_przychody)
+            
 
 
 
@@ -761,16 +766,16 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
                 main_period = periods[0]
 
 
-                k1, k2 = st.columns([4, 3])
+                k1, k2 = st.columns([2, 5])
 
-                with k1:
+                with k2:
                     # Dane dla wykresu słupkowego
                     pozycje = ['Przychody netto ze sprzedaży', 'Koszty działalności operacyjnej', 'Zysk ze sprzedaży', 'Podatek dochodowy', 'Zysk netto']
                     wartosci = [get_value(pos, main_period) for pos in ['Przychody netto ze sprzedaży i zrównane z nimi', 'Koszty działalności operacyjnej', 'Zysk (strata) ze sprzedaży (A - B)', 'Podatek dochodowy', 'Zysk (strata) netto (H - I)']]
 
 
                     # Tworzenie wykresu słupkowego
-                    fig_bar = px.bar(x=wartosci, y=pozycje, orientation='h',title = 'Pozycje z Rachunku Wyników')
+                    fig_bar = px.bar(x=pozycje, y=wartosci, orientation='v', title='Pozycje z Rachunku Wyników')
 
                     fig_bar.update_layout(xaxis_title=None, yaxis_title=None)
                     # Wyświetlanie wykresu słupkowego
@@ -783,66 +788,67 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
                     }
                     
 
-                with k2:
-                    tab1, tab2 , tab3 = st.tabs(["Struktura kosztów operacyjnych", "Struktura przychodów","Struktura kosztów"])
+                with k1:
 
-                    # Dane dla wykresów piechart
-                    # Dane dla wykresów piechart
-                    przychody = ['Przychody netto ze sprzedaży i zrównane z nimi', 'Pozostałe przychody operacyjne, w tym:', 'Przychody finansowe, w tym:']
-                    przychody_data = {
-                        "Kategoria": przychody,
-                        "Wartość": [get_value(pos, main_period) for pos in przychody]
-                    }
+                    # WSKAŹNIKI (dla jednego okresu)
+                    st.write('')
+                    st.write('')
+                    przychody = get_value(positions["przychody"], main_period)
+                    zysk_netto = get_value(positions["zysk_netto"], main_period)
+                    zysk_sprzedaz = get_value(positions["zysk_sprzedaz"], main_period)
+                    koszty = get_value(positions["koszty_operacyjne"], main_period)
 
-                    koszty = ['Koszt wytworzenia produktów na własne potrzeby jednostki', 'Koszty działalności operacyjnej', 'Amortyzacja', 'Zużycie materiałów i energii', 'Usługi obce', 'Wynagrodzenia', 'Ubezpieczenia społeczne i inne świadczenia, w tym:', 'Pozostałe koszty, w tym:']
-                    koszty_data = {
-                        "Kategoria": koszty,
-                        "Wartość": [get_value(pos, main_period) for pos in koszty]
-            }
-
-                    # Tworzenie wykresów piechart
-                    fig_przychody = px.pie(pd.DataFrame(przychody_data), names='Kategoria', values='Wartość')
-                    fig_koszty = px.pie(pd.DataFrame(koszty_data), names='Kategoria', values='Wartość')
-
-
-                
-                    with tab1:
-                        # Struktura kosztów operacyjnych - udział procentowy
-                        total = sum(data_koszty["Wartość"])
-                        fig_pie1 = px.pie(
-                            data_koszty,
-                            names="Koszt",
-                            values="Wartość",
-                            hole=0.3
-                        )
-                        fig_pie1.update_layout(showlegend=False, width=500, height=400)
-                        st.plotly_chart(fig_pie1, use_container_width=True)
-
-                    with tab2:
-                        # Wyświetlanie wykresów piechart
-                        fig_przychody.update_layout(showlegend=False, width=500, height=400)
-                        st.plotly_chart(fig_przychody)
-
-                    with tab3:
-                        fig_koszty.update_layout(showlegend=False, width=500, height=400)
-                        st.plotly_chart(fig_koszty)
-
-
-                # WSKAŹNIKI (dla jednego okresu)
-                st.subheader("📊 Kluczowe wskaźniki finansowe")
-                przychody = get_value(positions["przychody"], main_period)
-                zysk_netto = get_value(positions["zysk_netto"], main_period)
-                zysk_sprzedaz = get_value(positions["zysk_sprzedaz"], main_period)
-                koszty = get_value(positions["koszty_operacyjne"], main_period)
-
-                c1,c2,c3 =  st.columns(3)
-                with c1:
+                    
+                   
                     st.metric(label="Rentowność netto", value=f"{round((zysk_netto / przychody) * 100, 2)}%")
-                with c2:
+                
                     st.metric(label="Rentowność ze sprzedaży", value=f"{round((zysk_sprzedaz / przychody) * 100, 2)}%")
-                with c3:
+                
                     st.metric(label="Udział kosztów operacyjnych w przychodach", value=f"{round((koszty / przychody) * 100, 2)}%")
 
+
+                tab1, tab2 , tab3 = st.tabs(["Struktura kosztów operacyjnych", "Struktura przychodów","Struktura kosztów"])
+
+                # Dane dla wykresów piechart
+                # Dane dla wykresów piechart
+                przychody = ['Przychody netto ze sprzedaży i zrównane z nimi', 'Pozostałe przychody operacyjne, w tym:', 'Przychody finansowe, w tym:']
+                przychody_data = {
+                    "Kategoria": przychody,
+                    "Wartość": [get_value(pos, main_period) for pos in przychody]
+                }
+
+                koszty = ['Koszt wytworzenia produktów na własne potrzeby jednostki', 'Koszty działalności operacyjnej', 'Amortyzacja', 'Zużycie materiałów i energii', 'Usługi obce', 'Wynagrodzenia', 'Ubezpieczenia społeczne i inne świadczenia, w tym:', 'Pozostałe koszty, w tym:']
+                koszty_data = {
+                    "Kategoria": koszty,
+                    "Wartość": [get_value(pos, main_period) for pos in koszty]
+        }
+
+                # Tworzenie wykresów piechart
+                fig_przychody = px.pie(pd.DataFrame(przychody_data), names='Kategoria', values='Wartość')
+                fig_koszty = px.pie(pd.DataFrame(koszty_data), names='Kategoria', values='Wartość')
+
+
+            
+                with tab1:
+                    # Struktura kosztów operacyjnych - udział procentowy
+                    total = sum(data_koszty["Wartość"])
+                    fig_pie1 = px.pie(
+                        data_koszty,
+                        names="Koszt",
+                        values="Wartość",
+                        hole=0.3
+                    )
+                    fig_pie1.update_layout( width=500, height=400,legend=dict(x=0,y=1.1,orientation="v"))
+                    st.plotly_chart(fig_pie1, use_container_width=True)
+
+                with tab2:
+                    # Wyświetlanie wykresów piechart
+                    fig_przychody.update_layout( width=500, height=400,legend=dict(x=0,y=1.1,orientation="v"))
+                    st.plotly_chart(fig_przychody)
+
+                with tab3:
+                    fig_koszty.update_layout( width=500, height=400,legend=dict(x=0,y=1.1,orientation="v"))
+                    st.plotly_chart(fig_koszty)
             # Wiele okresów
                 if st.session_state.liczba_okresow_rzis > 1:
                     st.subheader("📈 Wykresy czasowe i przekrojowe")
@@ -1071,7 +1077,7 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
                     # Sortowanie danych
                     data_bar = data_bar.sort_values(by='Wartość', ascending=True)
                     fig_hbar = px.bar(data_bar, x='Wartość', y='Pozycja', orientation='h',
-                                    title=f"Struktura RZiS za okres {latest}")
+                                    title=f"Struktura RZiS za ostatni okres")
                     fig_hbar.update_layout(xaxis_title='Kwota', margin=dict(l=100))
                     st.plotly_chart(fig_hbar, use_container_width=True)
 
@@ -1095,7 +1101,7 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
                             st.plotly_chart(fig, use_container_width=True)
 
                     # Wskaźniki finansowe
-                st.markdown(f"### Wskaźniki finansowe za okres {latest}")
+                st.markdown(f"### Wskaźniki finansowe za ostatni okres")
                 rev = vals['sales_total'] or 1
 
                 # Marże

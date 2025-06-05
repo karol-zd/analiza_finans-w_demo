@@ -31,7 +31,7 @@ if is_logged_in == True and st.experimental_user.get("email_verified"):
     st.image(avatar, width=50)
     st.text(f"Cześć, {st.experimental_user.name}")
     with st.sidebar:
-        if st.button("Logout"):
+        if st.button("Wyloguj się"):
             st.logout()
 
 emails_list = [
@@ -65,6 +65,7 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
         3. Analiza Bilansu 
         4. Analiza Rachunku wyników  
         5. Raport AI
+        6. Kontakt z Ekspertem
 
         """
     )
@@ -78,7 +79,7 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
         """
         ---
         **Autor:** *CFO Management KLB sp. z o.o.*  
-        **Wersja:** 1.0  
+        **Wersja Beta:** 0.8 
         """
     )
 elif is_logged_in == True and st.experimental_user.get("email_verified") and st.experimental_user.get("email") not in emails_list:

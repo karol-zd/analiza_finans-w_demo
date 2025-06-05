@@ -8,6 +8,7 @@ from langfuse import openai
 import json
 import os
 from dotenv import load_dotenv
+import fpdf
 
 load_dotenv()
 openai_client = openai.OpenAI(api_key=os.environ["OPENAI_API_KEY"])
@@ -28,7 +29,7 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
         st.title("Raport AI")
         st.text("Wypełnij formularz i wygeneruj raport")
         if "json_bilans" not in st.session_state and 'json_rw' not in st.session_state:
-             st.warning("Bilans i rachunek wyników nie zostały wczytane. Nie da się sporządzić raportu.")
+             st.warning("Sporządzenie raportu jest możliwe tylko po wczytaniu danych z Bilansu oraz RZiS , oraz po przejsciu przez zakładki z analizą.")
              st.stop()
 
         if "json_bilans" not in st.session_state or 'json_rw' not in st.session_state:
@@ -39,6 +40,9 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
                 st.info("Wczytane są dane z Bilansu ale nie ma danych z RZiS, raport może zostać wygenerowany ale nie będzie pełny, jeżeli chcesz, uzupełnij dane")
                 json_rw = None
 
+
+        if 'kontekst_data' not in st.session_state:
+            kontekst_str=None
 
         if "json_bilans" in st.session_state or 'json_rw' in st.session_state:
 
@@ -97,9 +101,96 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
                 kontekst_str = json.dumps(st.session_state.kontekst_data, ensure_ascii=False)
                 kontekst_str = st.session_state.kontekst_data
 
+            prompt2= f"""
+            You are a world-class financial analyst with over 5 years of CFO-level experience. Using *only* the data provided in the following variables make a financial raport in Polish:
 
-            prompt1=f"wymien te dane{kontekst_str}, co jest tam napisane?"
-        
+            • {json_bilans} – zawiera wszystkie dostępne dane z bilansu, wraz z metadanymi o okresach, obliczonymi wskaźnikami i surowymi wartościami na wykresach czasowych.  
+            • {json_rw} – zawiera wszystkie dostępne dane z rachunku wyników, wraz z metadanymi o okresach, obliczonymi wskaźnikami i surowymi wartościami na wykresach czasowych.  
+            • {kontekst_str} – podstawowe informacje o firmie (branża, model biznesowy, cele strategiczne).
+
+            **Zadanie:**  
+            1. **Wstęp / Executive Summary**  
+            - Krótkie podsumowanie najważniejszych wniosków (2–3 zdania), z uwzględnieniem kondycji finansowej i kluczowych sygnałów ostrzegawczych.  
+
+            2. **Analiza Bilansu**  
+            - Omów strukturę aktywów i pasywów, wskaźniki płynności, zadłużenia i kapitału.  
+            - Wskaż zarówno mocne punkty (np. wzrost kapitału obrotowego), jak i obszary do poprawy (np. nadmierne zadłużenie krótkoterminowe).  
+
+            3. **Analiza Rachunku Wyników**  
+            - Przeanalizuj przychody, koszty i marże (brutto, operacyjną, netto).  
+            - Zidentyfikuj trendy: rosnące/kurczące się koszty, fluktuacje marż.  
+
+            4. **Wnioski Łączące Obie Analizy**  
+            - Porównaj wskaźniki z bilansu i rachunku wyników (np. rotacja aktywów vs. przychody).  
+            - Jeśli jedna z sekcji (`json_bilans` lub `json_rw`) jest pusta lub niekompletna, wykonaj analizę na podstawie dostępnych danych i wyraźnie o tym poinformuj.  
+
+            5. **Wykrywanie Anomalii**  
+            - Sprawdź, czy aktywa równe są pasywom; czy płynność obrotowa nie schodzi poniżej bezpiecznego progu; czy nie występują nagłe skoki lub spadki w kluczowych wskaźnikach.  
+            - Jeżeli wykryjesz nieprawidłowości, zasugeruj wykonanie *audytu księgowego*.
+
+            6. **Wskazówki Branżowe**  
+            - Dopasowane do `kontekst_str`: co w tej branży jest standardem, gdzie inne firmy zwykle inwestują, jakie KPI śledzą.
+
+            7. **Konkretnie Spersonalizowane Wdrożenie**  
+            - Dla każdego kluczowego wniosku:  
+                - *Co dokładnie zrobić* (np. renegocjacja warunków kredytu, optymalizacja zapasów o X%, redukcja kosztu COGS o Y zł),  
+                - *Kto w organizacji* (finanse, operacje, sprzedaż) odpowiada za zadanie,  
+                - *Harmonogram* w miesiącach,  
+                - *Oczekiwany efekt finansowy* (np. +2 pp marży EBITDA, oszczędność 100 tys. PLN/rok).
+
+            8. **Prognoza Długoterminowa**  
+            - Powiąż obserwowane trendy z ryzykami (np. „Jeżeli marża EBITDA nie wzrośnie o co najmniej 1 pkt proc. w ciągu 6 mies., firma może stanąć przed ryzykiem niewypłacalności do 2025-12-31”).  
+            - Podaj konkretne terminy i liczby.
+
+            9. **Dodatkowe Uwagi**  
+            - Jeżeli uważasz, że warto zwrócić uwagę na inne kwestie (np. sezonowość, wpływ makroekonomii, potrzeba hedge’u walutowego) – dodaj własny akapit.
+
+            **Styl i ton:**  
+            Profesjonalny, decyzyjny, ale przystępny – jak rekomendacja dla zarządu. Używaj konkretów i liczb, unikaj ogólników.
+
+            **Uwaga techniczna:**  
+            Jeżeli chcesz obliczyć dodatkowy wskaźnik lub wykonać nietypową analizę (np. Du Pont Analysis), poinformuj w raporcie, że obliczenia zostały wykonane na podstawie dostępnych danych, i pokaż formułę.
+
+
+            """
+            
+
+            prompt1= f"""
+            **Zadanie:** 
+            Stwórz profesjonalną analizę finansową łączącą dane z {json_bilans} i {json_rw} (uwzględnij przypadki gdy brakuje jednego źródła). Wykorzystaj {kontekst_str} do personalizacji. Raport ma być ekstraktem decyzyjnym dla zarządu - konkretny, operacyjny i strategiczny.
+
+            **Wymagania:**
+            1. Weryfikacja spójności danych:
+            - Natychmiast sprawdź czy aktywa = pasywa w każdym okresie
+            - Zidentyfikuj okresy z anomaliami (np. >15% zmiana YoY bez logicznego uzasadnienia w RW)
+            - Jeśli znajdziesz niepokojące zjawiska → rekomenduj audyt księgowy w punkcie 5.2
+
+            2. Analiza merytoryczna:
+            - Porównaj kluczowe wskaźniki z branżą z kontekst_str (np. marże, rotacje, płynność itp.)
+            - Wskaż 3 najsilniejsze i 3 najsłabsze strony firmy z dowodami z wykresów
+            - Zidentyfikuj 2-3 punkty krytyczne (np. spadająca płynność + rosnące zobowiązania)
+
+            3. Rekomendacje wdrożeniowe:
+            - Dla każdej słabości → konkretny action plan z timeline'm (np. "Renegocjuj warunki za płatności w najbliższym miesiącu z dostawcami - efekt: poprawa Wolnych przepływów pieniężnych  o 20% w następnym kwartale")
+            - Dla mocnych stron → plan utrzymania/eskalacji (np. "Zwiększ o 40% twoją marżę brutto poprzez...")
+            - Prognoza skutków braku działań (np. "Przy obecnym 'burn rate' rezerwy gotówki wyczerpią się do 3 miesięcy")
+
+            4. Format raportu:
+            [Executive Summary: 3 zdania z esencją]
+            [Analiza strategiczna: tabele porównawcze wskaźników z porządanymi wartościami/optymalnymi]
+            [Diagnoza problemów: powiąż z konkretnymi pozycjami w bilansie/RW]
+            [Scenariusze: najlepszy/neutralny/najgorszy case z harmonogramami]
+            [Sygnatura ryzyk: lista kontrolna do monitorowania]
+
+            **Reguły:**
+            - Używaj TYLKO danych z podanych zmiennych - jeśli brakuje danych do obliczeń → zaznacz to wyraźnie
+            - Każda teza musi mieć przypis do konkretnego wskaźnika/wykresu/okresu
+            - Zakaz ogólników - każde stwierdzenie musi zawierać liczby i okresy
+            - Ton: jak konsultant C-level (np. "Proponuję natychmiastową optymalizację kosztów stałych poprzez X - szacowana oszczędność: Y") 
+
+            """
+
+
             prompt = f"""
             Jesteć CFO z 8 latami doswiadczenia w analizie rachunków finansowych i tworzeniu raportów finansowych dla zarządów firm.
             Twoje zadanie:  
@@ -147,30 +238,25 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
             2. Wdroż system monitoringu płynności w czasie rzeczywistym.
             3. W twojej branży ważne jest x więc musisz pamiętać o y
             """
-            st.session_state.generated_raport = None
+            
             @observe()
             def generate_financial_raport():
                 with st.spinner("Generowanie raportu..."):
                     try:
                         response = openai_client.chat.completions.create(
-                            model="gpt-4o-mini",  
-                            messages=[{"role": "user", "content": prompt}]
+                            model="gpt-4o",  
+                            messages=[{"role": "user", "content": prompt2}]
                         )
                         csh_text = response.choices[0].message.content
                         st.session_state.generated_raport = csh_text
                     except Exception as e:
                         st.error(f"Błąd przy komunikacji z OpenAI: {str(e)}")
-                        st.session_state.generated_raport = None
 
-            if st.button('Pobierz raport finansowy'):
+            if st.button('Wygeneruj raport finansowy'):
                 generate_financial_raport()
 
-            if st.session_state.generated_raport:
+            if 'generated_raport' in st.session_state:
                 st.write(st.session_state.generated_raport)
-
-
-
-
 
 
     if __name__ == "__main__":

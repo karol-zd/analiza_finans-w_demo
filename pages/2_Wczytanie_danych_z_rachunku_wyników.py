@@ -1,6 +1,7 @@
 import streamlit as st
 import pandas as pd
 from utils import dataframe_manipulation , transform_rw
+import re
 
 
 st.set_page_config(layout="wide")
@@ -25,7 +26,7 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
         # Add accounting method selection
         rzis_method = st.radio(
             "Wybierz wariant RZiS:",
-            ("Standardowy Kalkulacyjny","Standardowy Porównawczy","Mały Kalkulacyjny","Mały Porównawczy","Mikro"),
+            ("Standardowy Porównawczy","Standardowy Kalkulacyjny","Mały Kalkulacyjny","Mały Porównawczy","Mikro"),
             index=0,
             key="rzis_method"
         )
@@ -107,7 +108,7 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
         if rzis_method == "Mikro":
             st.session_state.rw_method = "Mikro"
             nazwy_pozycji = [
-                'Przychody podstawowej działalności operacyjnej i zrównane z nimi, w tym:',
+                'Przychody podstawowej działalności operacyjnej',
                 '- zmiana stanu produktów (zwiększenie - wartość dodatnia, zmniejszenie - wartość ujemna)',
                 'Koszty podstawowej działalności operacyjnej',
                 'Amortyzacja',
@@ -120,7 +121,7 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
                 '- aktualizacja wartośći aktywów',
                 'Podatek dochodowy',
                 'Zysk/strata netto (A-B+C-D-E) (dla jednostek mikro, o których mowa w art.3 ust la pkt 1,2a,3, 4 i 5  oraz ust. 1b ustawy o rachunkowości)',
-                'Wynik finansowy netto ogółem (A-B+C-D-E) (dla jednostek mikro, o których mowa w art.3 ust.1a pkt 2 ustawy o rachunkowości), w tym:',
+                'Wynik finansowy netto ogółem',
                 'Nadwyżka przychodów nad kosztami (wartość dodatnia)',
                 'Nadwyżka kosztów nad przychodami (wartość ujemna)'
             ]
@@ -257,8 +258,9 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
                             modified_dfs.append(modified_df)
 
                         except Exception as e:
-                            st.error(f"Błąd w pliku {uploaded_file.name}: {e}")
+                            st.warning(f"Niepoprawny plik excel: '{uploaded_file.name}'")
                             st.session_state.error_rw = 1
+                            st.info('Proszę uzupełnić dane metodą znajdującą się poniżej.')
                         # Update progress bar
                         progress_percentage = int(((i + 1) / total_files) * 100)
                         progress_bar.progress(progress_percentage)
@@ -273,74 +275,9 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
 
                     if st.session_state.error_rw == 0:
                         st.success("Przetwarzanie zakończone! Możesz już przejść do Analizy :)")
-
-
-            if st.session_state.error_rw == 1:
-                
-                st.subheader("Uzupełnianie danych finansowych")
-
-                # 🔁 Inicjalizacja danych w session_state
-                if "df" not in st.session_state:
-                    st.session_state.df = None
-
-                col1, col2  = st.columns([2,4])
-                with col1:
-                    # Wklejone liczby
-                    input_kwoty = st.text_area(
-                        "Wklej kolumnę z liczbami", 
-                        height=300,
-                        placeholder="W takim formacie:\n10000\n8500\n1200\n..."
-                    )
-                with col2:
-                    st.write('W taki sposób należy skopiować liczby:')
-                    data = 'Nagrywanie ekranu 2025-05-20 141811.mp4'
-                    st.video(open(data, 'rb'), format="video/mp4", start_time=0,loop=True,autoplay=True,muted=True, end_time=52)
-                    # obraz_excel = "excel.png"  # nazwa pliku obrazu
-                    #st.image(obraz_excel)
-
-
-
-                liczba_okresow_rzis = st.selectbox("Ile punktów danych chcesz dodać (np. miesięcy)?", list(range(1, 13)))
-                st.session_state.liczba_okresow_rzis = liczba_okresow_rzis
-                # Przycisk do przetwarzania danych
-                if st.button("Utwórz tabelę"):
-                    # Podział na bloki (każdy blok = dane z jednego okresu)
-                    bloki = input_kwoty.strip().split("\n\n")
-
-                    if len(bloki) != st.session_state.liczba_okresow_rzis:
-                        st.error(f"Podano {len(bloki)} bloków danych, ale wybrano {st.session_state.liczba_okresow_rzis} okresów. Oddziel każdy blok pustą linią.")
-                    else:
-                        poprawne = True
-                        kolumny_kwot = []
-
-                        for i, blok in enumerate(bloki):
-                            linie = [l.strip().replace(" ", "").replace(",", ".") for l in blok.strip().split("\n") if l.strip()]
-                            if len(linie) != len(nazwy_pozycji):
-                                st.error(f"Blok {i+1} zawiera {len(linie)} wartości zamiast {len(nazwy_pozycji)}.")
-                                poprawne = False
-                                break
-                            kolumny_kwot.append([float(k) if k.replace('.', '', 1).isdigit() else k for k in linie])
-
-                        if poprawne:
-                            data = {"Nazwa Pozycji": nazwy_pozycji}
-                            for i in range(st.session_state.liczba_okresow_rzis):
-                                data[f"Kwota {i+1}"] = kolumny_kwot[i]
-                            st.session_state.df = pd.DataFrame(data)
-
-                # Wyświetlenie edytowalnej tabeli, jeśli już jest zainicjowana
-                if st.session_state.get("df") is not None:
-                    st.subheader("Zweryfikuj lub edytuj dane:")
-                    st.session_state.df = st.data_editor(
-                        st.session_state.df,
-                        num_rows="fixed",
-                        use_container_width=True
-                    )
-
-                # Przycisk do zatwierdzenia danych
-                if st.session_state.get("df") is not None:
-                    if st.button("Zatwierdź dane"):
-                        st.session_state.rw_df = st.session_state.df.copy()
-                        
+                        st.write('')
+                        st.info('Chcesz zmienić dane, wkradł się jakiś błąd? Odśwież strone i wprowadź je ręcznie.')
+                        st.write('')
             
 
         st.subheader("Uzupełnianie danych finansowych")
@@ -357,6 +294,9 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
                 height=300,
                 placeholder="W takim formacie:\n10000\n8500\n1200\n...\n\n\n\n (Przy kilku okresach, pierwszy wklej ten aktualny)"
             )
+            if input_kwoty and not re.match("^[0-9\s\.,-]+(\.[0-9]+)?$", input_kwoty):
+                st.warning("Wklejone dane zawierają litery. Proszę wkleić tylko liczby.")
+                input_kwoty = None
         with col2:
             st.write('W taki sposób należy skopiować liczby:')
             data = 'Nagrywanie ekranu 2025-05-20 141811.mp4'
