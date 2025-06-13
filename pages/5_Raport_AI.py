@@ -8,7 +8,6 @@ from langfuse import openai
 import json
 import os
 from dotenv import load_dotenv
-import fpdf
 
 load_dotenv()
 openai_client = openai.OpenAI(api_key=os.environ["OPENAI_API_KEY"])
