@@ -22,8 +22,8 @@ emails_list = [
     'a.wszolek@kancelaria-klb.pl',
 ]
 
-is_logged_in = st.experimental_user.get("is_logged_in")
-if is_logged_in == True and st.experimental_user.get("email_verified") and st.experimental_user.get("email") in emails_list:
+is_logged_in = st.user.get("is_logged_in")
+if is_logged_in == True and st.user.get("email_verified") and st.user.get("email") in emails_list:
 
 
     def main():
@@ -1023,7 +1023,7 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
             st.session_state.json_bilans = json.dumps(context, ensure_ascii=False, indent=2)
     if __name__ == "__main__":
         main()
-elif is_logged_in == True and st.experimental_user.get("email_verified") and st.experimental_user.get("email") not in emails_list:
+elif is_logged_in == True and st.user.get("email_verified") and st.user.get("email") not in emails_list:
         st.warning("Twoje konto nie ma dostępu do tej aplikacji :/")
 else:
     st.info("Zaloguj się na konto google które ma dostęp do tej aplikacji.")
