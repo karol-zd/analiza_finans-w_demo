@@ -8,11 +8,11 @@ st.set_page_config(layout="wide")
 st.logo("logo_klb.png")
 st.title("Analiza Finansów 🕵🏼")
 
-if not st.experimental_user.get("is_logged_in"):
+if not st.user.get("is_logged_in"):
     if st.button("Zaloguj się"):
         st.login("google")
 
-is_logged_in = st.experimental_user.get("is_logged_in")
+is_logged_in = st.user.get("is_logged_in")
 
 def is_valid_image(url):
     try:
@@ -21,15 +21,15 @@ def is_valid_image(url):
     except:
         return False
 
-if is_logged_in == True and st.experimental_user.get("email_verified"):
-    user_picture = st.experimental_user.picture
+if is_logged_in == True and st.user.get("email_verified"):
+    user_picture = st.user.picture
     fallback_image = "kb_logo_tsp.png" 
 
     # Choose avatar based on availability
     avatar = user_picture if is_valid_image(user_picture) else fallback_image
 
     st.image(avatar, width=50)
-    st.text(f"Cześć, {st.experimental_user.name}")
+    st.text(f"Cześć, {st.user.name}")
     with st.sidebar:
         if st.button("Wyloguj się"):
             st.logout()
@@ -40,7 +40,7 @@ emails_list = [
     'j.kalus@kancelaria-klb.pl',
     'a.wszolek@kancelaria-klb.pl',
 ]
-if is_logged_in == True and st.experimental_user.get("email_verified") and st.experimental_user.get("email") in emails_list:
+if is_logged_in == True and st.user.get("email_verified") and st.user.get("email") in emails_list:
 
     #OpenAi config
     load_dotenv()
@@ -82,7 +82,7 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
         **Wersja Beta:** 0.8 
         """
     )
-elif is_logged_in == True and st.experimental_user.get("email_verified") and st.experimental_user.get("email") not in emails_list:
+elif is_logged_in == True and st.user.get("email_verified") and st.user.get("email") not in emails_list:
         st.warning("Twoje konto nie ma dostępu do tej aplikacji :/")
 else:
      st.info("Zaloguj się na konto google które ma dostęp do tej aplikacji.")
