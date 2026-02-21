@@ -17,6 +17,7 @@ emails_list = [
     'j.kalus@kancelaria-klb.pl',
     'a.wszolek@kancelaria-klb.pl',
 ]
+
 is_logged_in = st.experimental_user.get("is_logged_in")
 if is_logged_in == True and st.experimental_user.get("email_verified") and st.experimental_user.get("email") in emails_list:
 
@@ -118,7 +119,7 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
 
             
                     
-    
+
         st.subheader("Uzupełnianie danych finansowych")
         col1, col2  = st.columns([2,4])
         with col1:
@@ -189,6 +190,6 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
     if __name__ == "__main__":
         main()
 elif is_logged_in == True and st.experimental_user.get("email_verified") and st.experimental_user.get("email") not in emails_list:
-        st.warning("Twoje konto nie ma dostępu do tej aplikacji :/")
+    st.warning("Twoje konto nie ma dostępu do tej aplikacji :/")
 else:
     st.info("Zaloguj się na konto google które ma dostęp do tej aplikacji.")

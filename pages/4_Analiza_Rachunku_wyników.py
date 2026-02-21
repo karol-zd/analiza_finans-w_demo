@@ -23,275 +23,185 @@ is_logged_in = st.experimental_user.get("is_logged_in")
 if is_logged_in == True and st.experimental_user.get("email_verified") and st.experimental_user.get("email") in emails_list:
     def main():
         if st.session_state.rw_method == "Standardowy Porównawczy":
-        
-
-
+            # --- 1. Przygotowanie danych ---
             if 'rw_concatenated_df' not in st.session_state and 'rw_df' not in st.session_state:
                 st.warning("Najpierw wczytaj dane z Rachunku Wyników.")
                 return
+
             if 'rw_concatenated_df' in st.session_state:
-                df = st.session_state.rw_concatenated_df
+                df = st.session_state.rw_concatenated_df.copy()
                 df['miesiąc'] = df['miesiąc'].astype(int)
                 def preprocess_df1(df):
-                    df['time'] = pd.to_datetime(
-                        df['rok'].astype(str) + '-' + df['miesiąc'].astype(str),
-                        format='%Y-%m'
-                        )
-                    return df.sort_values('time')  # Ensure chronological order
-                # Apply preprocessing
-                df = preprocess_df1(df.copy())
-            if 'rw_df' in st.session_state:
-                
-                df = st.session_state.rw_df
-                def preprocess_df2(df):
-                    """Convert reverse-indexed periods to datetime using day-based offsets."""
-                    # Calculate day-based offsets (approximating 30 days/month)
-                    days_per_period = 30  # Approximation
-                    df['time'] = pd.Timestamp.now() - pd.to_timedelta(
-                        (df['miesiąc'] - 1) * days_per_period,
-                        unit='D'  # Using days instead of months
-                    )
+                    df['time'] = pd.to_datetime(df['rok'].astype(str) + '-' + df['miesiąc'].astype(str), format='%Y-%m')
                     return df.sort_values('time', ascending=False)
-                df = preprocess_df2(df.copy())
+                df = preprocess_df1(df)
+            else:
+                df = st.session_state.rw_df.copy()
+                def preprocess_df2(df):
+                    days_per_period = 30
+                    df['time'] = pd.Timestamp.now() - pd.to_timedelta((df['miesiąc'] - 1) * days_per_period, unit='D')
+                    return df.sort_values('time', ascending=False)
+                df = preprocess_df2(df)
 
             df['Value'] = df['Value'].astype(float)
 
+    
             
-            if 'time' in df.columns:
-                # Najnowszy okres
-                latest_data = df.loc[df['time'].idxmax()]
-                
-                # Dane tylko z najnowszego okresu
-                latest_dataframe = df[df['time'] == latest_data['time']]
+            # Pobieramy unikalne okresy i tworzymy mapowanie na przyjazne nazwy
+            available_periods = df['time'].unique()
+            period_options = {p: p.strftime('%Y-%m') for p in available_periods}
+            
+            # Tworzymy listę do selectboxa (np. "2024-12")
+            chosen_period_str = st.selectbox(
+                "Wybierz okres do wyświetlenia wskaźników (porównanie z m-c poprzednim):",
+                options=list(period_options.values()),
+                key="rw_period_selector"
+            )
 
-          
-                
+            # Identyfikacja wybranego i poprzedniego okresu
+            chosen_time = [t for t, s in period_options.items() if s == chosen_period_str][0]
+            idx = list(available_periods).index(chosen_time)
+            prev_time = available_periods[idx + 1] if idx + 1 < len(available_periods) else None
 
-            c0, c1 = st.columns([2,4])
-            with c0:
-                necessary_values = [
-                    'Przychody netto ze sprzedaży i zrównane z nimi, w tym:',
-                    'Zysk (strata) z działalności operacyjnej (C+D-E)',
-                    'Zysk (strata) netto (I-J-K)'
-                ]
-                df1 = df[df['Longest String'].isin(necessary_values)]
-                merged_df = df1.pivot_table(index='miesiąc', columns='Longest String', values='Value', aggfunc='sum')
+            # Filtrowanie danych dla wybranego i poprzedniego okresu
+            current_df = df[df['time'] == chosen_time]
+            previous_df = df[df['time'] == prev_time] if prev_time is not None else pd.DataFrame()
 
-                # Wskaźniki marż
-                if 'Przychody netto ze sprzedaży i zrównane z nimi, w tym:' in merged_df.columns:
-                    merged_df['EBIT_Margin'] = (
-                        merged_df['Zysk (strata) z działalności operacyjnej (C+D-E)'] /
-                        merged_df['Przychody netto ze sprzedaży i zrównane z nimi, w tym:']
-                    ) * 100
+            # Funkcja pomocnicza do pobierania wartości
+            def get_v(dataframe, label):
+                res = dataframe[dataframe['Longest String'] == label]['Value']
+                return res.values[0] if not res.empty else 0
 
-                    merged_df['Net_Profit_Margin'] = (
-                        merged_df['Zysk (strata) netto (I-J-K)'] /
-                        merged_df['Przychody netto ze sprzedaży i zrównane z nimi, w tym:']
-                    ) * 100
+            # Pobieranie danych bieżących
+            p_netto = get_v(current_df, 'Przychody netto ze sprzedaży i zrównane z nimi, w tym:')
+            z_sprzedazy = get_v(current_df, 'Zysk (strata) ze sprzedaży (A-B)')
+            z_operacyjny = get_v(current_df, 'Zysk (strata) z działalności operacyjnej (C+D-E)')
+            z_brutto = get_v(current_df, 'Zysk (strata) brutto (F+G-H)')
+            z_netto = get_v(current_df, 'Zysk (strata) netto (I-J-K)')
+            podatek = get_v(current_df, 'Podatek dochodowy')
+            amort = get_v(current_df, 'Amortyzacja')
+            ods = get_v(current_df, 'Odsetki, w tym:')
+            mat_ene = get_v(current_df, 'Zużycie materiałów i energii')
+            usl_obce = get_v(current_df, 'Usługi obce')
+            wynagrodzenia = get_v(current_df, 'Wynagrodzenia')
+            ubezpieczenia = get_v(current_df, 'Ubezpieczenia społeczne i inne świadczenia w tym:')
+            k_operacyjne = get_v(current_df, 'Koszty działalności operacyjnej')
+            pozostale_k = get_v(current_df, 'Pozostałe koszty rodzajowe')
 
-                    EBIT_Margin_avg = merged_df['EBIT_Margin'].mean()
-                    Net_Profit_Margin_avg = merged_df['Net_Profit_Margin'].mean()
-
-                    st.metric("#### Średni Wskaźnik Marży Operacyjnej", f"{EBIT_Margin_avg:.2f}%")
-                    st.metric("#### Średni Wskaźnik Marży Zysku Netto", f"{Net_Profit_Margin_avg:.2f}%")
-
-            with c1:
-                # Suma przychodów
-                filtered_df = df[df['Longest String'] == 'Przychody netto ze sprzedaży i zrównane z nimi, w tym:']
-                fig = px.bar(
-                    filtered_df,
-                    x='time',
-                    y='Value',
-                    title='Suma Przychodów netto ze sprzedaży (m-c)',
-                    
-                )
-                # Hide x-axis labels but keep the grid structure
-                fig.update_xaxes(
-                    showticklabels=True,  # This hides the month labels
-                    title_text=None  # Removes the x-axis title completely
-                )
-                st.plotly_chart(fig)
-
-            # TABS
-            tab1, tab2, tab3, tab4, tab5 = st.tabs([
-                "Zysk (strata) netto",
-                "Koszty działalności operacyjnej",
-                "Wskaźniki zyskowności",
-                "Struktura kosztów",
-                "Wskaźniki zadłużenia"
-            ])
-
-            # In-code variables
-            zysk_ze_sprzedazy = latest_dataframe[latest_dataframe['Longest String'] == "Zysk (strata) ze sprzedaży (A-B)"]['Value'].values[0]
-            przychody_ze_sprzedazy = latest_dataframe[latest_dataframe['Longest String'] == "Przychody netto ze sprzedaży i zrównane z nimi, w tym:"]['Value'].values[0]
-            zysk_na_dzialalnosci_oper = latest_dataframe[latest_dataframe['Longest String'] == "Zysk (strata) z działalności operacyjnej (C+D-E)"]['Value'].values[0]
-            zysk_brutto = latest_dataframe[latest_dataframe['Longest String'] == "Zysk (strata) brutto (F+G-H)"]['Value'].values[0]
-            zysk_netto = latest_dataframe[latest_dataframe['Longest String'] == "Zysk (strata) netto (I-J-K)"]['Value'].values[0]
-            podatek_dochodowy = latest_dataframe[latest_dataframe['Longest String'] == "Podatek dochodowy"]['Value'].values[0]
-            amortyzacja = latest_dataframe[latest_dataframe['Longest String'] == "Amortyzacja"]['Value'].values[0]
-            odsetki = latest_dataframe[latest_dataframe['Longest String'] == "Odsetki, w tym:"]['Value'].values[0]
-            zuzycie_mat_ene = latest_dataframe[latest_dataframe['Longest String'] == "Zużycie materiałów i energii"]['Value'].values[0]
-            uslugi_obce = latest_dataframe[latest_dataframe['Longest String'] == "Usługi obce"]['Value'].values[0]
-            wynagrodzenia = latest_dataframe[latest_dataframe['Longest String'] == "Wynagrodzenia"]['Value'].values[0]
-            ubezpieczenia = latest_dataframe[latest_dataframe['Longest String'] == "Ubezpieczenia społeczne i inne świadczenia w tym:"]['Value'].values[0]
-            koszty_rodzajowe = latest_dataframe[latest_dataframe['Longest String'] == "Koszty działalności operacyjnej"]['Value'].values[0]
-            pozostałe_koszty_rodzajowe = latest_dataframe[latest_dataframe['Longest String'] == "Pozostałe koszty rodzajowe"]['Value'].values[0]
-
-            # Tab1: Zysk netto
-            with tab1:
-                filtered_df = df[df['Longest String'] == 'Zysk (strata) netto (I-J-K)']
-                fig = px.line(
-                    filtered_df,
-                    x='time',
-                    y='Value',
-                    color_discrete_sequence=['green'],
-                    title='Zysk (strata) netto na przestrzeni czasu'
-                )
-                        # Hide x-axis labels but keep the grid structure
-                fig.update_xaxes(
-                    showticklabels=True,  # This hides the month labels
-                    title_text=None  # Removes the x-axis title completely
-                )
-                st.plotly_chart(fig)
-
-            # Tab2: Koszty działalności operacyjnej
-            with tab2:
-                filtered_df = df[df['Longest String'] == 'Koszty działalności operacyjnej']
-                fig = px.line(
-                    filtered_df,
-                    x='time',
-                    y='Value',
-                    color_discrete_sequence=['red'],
-                    title='Koszty działalności operacyjnej na przestrzeni czasu'
-                )
-                        # Hide x-axis labels but keep the grid structure
-                fig.update_xaxes(
-                    showticklabels=True,  # This hides the month labels
-                    title_text=None  # Removes the x-axis title completely
-                )
-                st.plotly_chart(fig)
-
-            # Tab3: Wskaźniki zyskowności
-            with tab3:
-                z1, z2, z3, z4, z5 = st.columns([2,2,2,2,2])
-
-                with z1:
-                    marza_sprzedazy = zysk_ze_sprzedazy / przychody_ze_sprzedazy if przychody_ze_sprzedazy != 0 else 0
-                    st.metric("#### Marża zysku ze sprzedaży", f"{marza_sprzedazy:.2f}")
-                    st.markdown("<font color='purple'>**Optymalna wartość:** 10%-30%</font>", unsafe_allow_html=True)
-
-                with z2:
-                    marza_oper = zysk_na_dzialalnosci_oper / przychody_ze_sprzedazy if przychody_ze_sprzedazy != 0 else 0
-                    st.metric("#### Marża zysku operacyjnego", f"{marza_oper:.2f}")
-                    st.markdown("<font color='purple'>**Optymalna wartość:** 10% - 20%</font>", unsafe_allow_html=True)
-
-                with z3:
-                    marza_brutto = zysk_brutto / przychody_ze_sprzedazy if przychody_ze_sprzedazy != 0 else 0
-                    st.metric("#### Marża zysku brutto", f"{marza_brutto:.2f}")
-                    st.markdown("<font color='purple'>**Optymalna wartość:** 15%-25%</font>", unsafe_allow_html=True)
-
-                with z4:
-                    marza_netto = zysk_netto / przychody_ze_sprzedazy if przychody_ze_sprzedazy != 0 else 0
-                    st.metric("#### Marża zysku netto", f"{marza_netto:.2f}")
-                    st.markdown("<font color='purple'>**Optymalna wartość:** 5%-15%</font>", unsafe_allow_html=True)
-
-                with z5:
-                    efektywna_stopa_podatkowa = podatek_dochodowy / zysk_brutto if zysk_brutto != 0 else 0
-                    st.metric("#### Efektywna stopa podatkowa", f"{efektywna_stopa_podatkowa:.2f}")
-                    st.markdown("<font color='purple'>**Optymalna wartość:** 15%-25%</font>", unsafe_allow_html=True)
-
-            # Tab4: Struktura kosztów
-            with tab4:
-                m1, m2, m3 = st.columns([2,2,2])
-
-                with m1:
-                    udzial_mat_ene = zuzycie_mat_ene / przychody_ze_sprzedazy if przychody_ze_sprzedazy != 0 else 0
-                    st.metric("#### Udział zużycia materiałów i energii", f"{udzial_mat_ene:.2f}")
-                    st.markdown("<font color='purple'>**Optymalna wartość:** 20%-40%</font>", unsafe_allow_html=True)
-
-                    udzial_wyn_ubez = (ubezpieczenia + wynagrodzenia) / przychody_ze_sprzedazy if przychody_ze_sprzedazy != 0 else 0
-                    st.metric("#### Udział wynagrodzeń i ubezpieczeń", f"{udzial_wyn_ubez:.2f}")
-                    st.markdown("<font color='purple'>**Optymalna wartość:** 30%-40%</font>", unsafe_allow_html=True)
-
-                with m2:
-                    udzial_uslugi_obce = uslugi_obce / przychody_ze_sprzedazy if przychody_ze_sprzedazy != 0 else 0
-                    st.metric("#### Udział usług obcych", f"{udzial_uslugi_obce:.2f}")
-                    st.markdown("<font color='purple'>**Optymalna wartość:** 10%-20%</font>", unsafe_allow_html=True)
-
-                    udzial_pozostale = pozostałe_koszty_rodzajowe / przychody_ze_sprzedazy if przychody_ze_sprzedazy != 0 else 0
-                    st.metric("#### Udział pozostałych kosztów rodzajowych", f"{udzial_pozostale:.2f}")
-                    st.markdown("<font color='purple'>**Optymalna wartość:** 10%-20%</font>", unsafe_allow_html=True)
-
-                with m3:
-                    udzial_wynagrodzen = wynagrodzenia / przychody_ze_sprzedazy if przychody_ze_sprzedazy != 0 else 0
-                    st.metric("#### Udział wynagrodzeń w przychodach", f"{udzial_wynagrodzen:.2f}")
-                    st.markdown("<font color='purple'>**Optymalna wartość:** 20%-30%</font>", unsafe_allow_html=True)
-
-                    udzial_kosztow_rodz = koszty_rodzajowe / przychody_ze_sprzedazy if przychody_ze_sprzedazy != 0 else 0
-                    st.metric("#### Udział kosztów rodzajowych w przychodach", f"{udzial_kosztow_rodz:.2f}")
-                    st.markdown("<font color='purple'>**Optymalna wartość:** 60%-80%</font>", unsafe_allow_html=True)
-
-            # Tab5: Wskaźniki zadłużenia
-            with tab5:
-                # Wskaźnik obsługi zadłużenia (Zysk ze sprzedaży + Amortyzacja) / Odsetki
-                if odsetki != 0:
-                    wskaznik_obslugi_zadluzenia = (zysk_ze_sprzedazy + amortyzacja) / odsetki
-                else:
-                    wskaznik_obslugi_zadluzenia = 0
-
-                st.metric("#### Wskaźnik obsługi zadłużenia", f"{wskaznik_obslugi_zadluzenia:.2f}")
-                st.markdown("<font color='purple'>**Optymalna wartość:** >2</font>", unsafe_allow_html=True)
-             # --- Tworzenie struktury JSON ---
-            # Określenie najnowszego okresu
-            if 'time' in latest_dataframe.columns:
-                latest_period = latest_dataframe['time'].iloc[0].strftime('%Y-%m')
-            else:
-                latest_period = "Brak danych"
-
-            # Zbieranie wskaźników
-            metrics = {
-                "średnia_marża_operacyjna_%": EBIT_Margin_avg,
-                "średnia_marża_netto_%": Net_Profit_Margin_avg,
-                "marża_sprzedaży_%": marza_sprzedazy * 100 if przychody_ze_sprzedazy else None,
-                "marża_operacyjna_%": marza_oper * 100 if przychody_ze_sprzedazy else None,
-                "marża_brutto_%": marza_brutto * 100 if przychody_ze_sprzedazy else None,
-                "marża_netto_%": marza_netto * 100 if przychody_ze_sprzedazy else None,
-                "efektywna_stopa_podatkowa_%": efektywna_stopa_podatkowa * 100 if zysk_brutto else None,
-                "udział_materiałów_%": udzial_mat_ene * 100 if przychody_ze_sprzedazy else None,
-                "udział_wynagrodzeń_%": udzial_wyn_ubez * 100 if przychody_ze_sprzedazy else None,
-                "udział_usług_%": udzial_uslugi_obce * 100 if przychody_ze_sprzedazy else None,
-                "udział_pozostałych_kosztów_%": udzial_pozostale * 100 if przychody_ze_sprzedazy else None,
-                "udział_wynagrodzeń_w_przychodach_%": udzial_wynagrodzen * 100 if przychody_ze_sprzedazy else None,
-                "udział_kosztów_rodzajowych_%": udzial_kosztow_rodz * 100 if przychody_ze_sprzedazy else None,
-                "wskaźnik_zadłużenia": wskaznik_obslugi_zadluzenia
-            }
-
-            # Funkcja pomocnicza dla wykresów
-            def get_chart_data(longest_string):
-                filtered = df[df['Longest String'] == longest_string]
+            # --- 3. Obliczenia wskaźników i delt ---
+            def calc_metrics(c_df):
+                if c_df.empty: return None
+                p = get_v(c_df, 'Przychody netto ze sprzedaży i zrównane z nimi, w tym:')
+                zb = get_v(c_df, 'Zysk (strata) brutto (F+G-H)')
+                if p == 0: return None
                 return {
-                    "okresy": filtered['time'].dt.strftime('%Y-%m').tolist(),
-                    "wartości": filtered['Value'].tolist()
+                    "m_sprzedazy": get_v(c_df, 'Zysk (strata) ze sprzedaży (A-B)') / p,
+                    "m_oper": get_v(c_df, 'Zysk (strata) z działalności operacyjnej (C+D-E)') / p,
+                    "m_brutto": zb / p,
+                    "m_netto": get_v(c_df, 'Zysk (strata) netto (I-J-K)') / p,
+                    "esp": get_v(c_df, 'Podatek dochodowy') / zb if zb != 0 else 0,
+                    "u_mat": get_v(c_df, 'Zużycie materiałów i energii') / p,
+                    "u_uslugi": get_v(c_df, 'Usługi obce') / p,
+                    "u_wyn": (get_v(c_df, 'Wynagrodzenia') + get_v(c_df, 'Ubezpieczenia społeczne i inne świadczenia w tym:')) / p,
+                    "u_k_rodz": get_v(c_df, 'Koszty działalności operacyjnej') / p,
+                    "u_pozostale": get_v(c_df, 'Pozostałe koszty rodzajowe') / p,
+                    "zadluzenie": (get_v(c_df, 'Zysk (strata) ze sprzedaży (A-B)') + get_v(c_df, 'Amortyzacja')) / get_v(c_df, 'Odsetki, w tym:') if get_v(c_df, 'Odsetki, w tym:') != 0 else 0
                 }
 
-            # Zbieranie danych wykresów
-            charts = {
-                "przychody": get_chart_data('Przychody netto ze sprzedaży i zrównane z nimi, w tym:'),
-                "zysk_netto": get_chart_data('Zysk (strata) netto (I-J-K)'),
-                "koszty_operacyjne": get_chart_data('Koszty działalności operacyjnej')
-            }
+            curr_m = calc_metrics(current_df)
+            prev_m = calc_metrics(previous_df)
 
-            # Budowanie finalnego JSON
+            def get_delta(key):
+                if curr_m and prev_m and key in curr_m and key in prev_m:
+                    return curr_m[key] - prev_m[key]
+                return None
+
+            # --- 4. Wyświetlanie górnych wykresów ---
+            c0, c1 = st.columns([2,4])
+            with c0:
+                # Pozostawiamy średnie bez zmian (dla całego okresu)
+                necessary_values = ['Przychody netto ze sprzedaży i zrównane z nimi, w tym:', 'Zysk (strata) z działalności operacyjnej (C+D-E)', 'Zysk (strata) netto (I-J-K)']
+                df_pivot = df[df['Longest String'].isin(necessary_values)].pivot_table(index='time', columns='Longest String', values='Value', aggfunc='sum')
+                
+                m_ebit = (df_pivot['Zysk (strata) z działalności operacyjnej (C+D-E)'] / df_pivot['Przychody netto ze sprzedaży i zrównane z nimi, w tym:']).mean() * 100
+                m_netto_avg = (df_pivot['Zysk (strata) netto (I-J-K)'] / df_pivot['Przychody netto ze sprzedaży i zrównane z nimi, w tym:']).mean() * 100
+                
+                st.metric("#### Średni EBIT Margin", f"{m_ebit:.2f}%")
+                st.metric("#### Średni Net Margin", f"{m_netto_avg:.2f}%")
+
+            with c1:
+                st.plotly_chart(px.bar(df[df['Longest String'] == 'Przychody netto ze sprzedaży i zrównane z nimi, w tym:'], x='time', y='Value', title='Przychody netto ze sprzedaży (historia)'))
+
+            # --- 5. TABS ze wskaźnikami i deltami ---
+            tab1, tab2, tab3, tab4, tab5 = st.tabs(["Zysk netto", "Koszty operacyjne", "Wskaźniki zyskowności", "Struktura kosztów", "Wskaźniki zadłużenia"])
+
+            with tab1:
+                st.plotly_chart(px.line(df[df['Longest String'] == 'Zysk (strata) netto (I-J-K)'], x='time', y='Value', color_discrete_sequence=['green'], title='Trend Zysku Netto'))
+
+            with tab2:
+                st.plotly_chart(px.line(df[df['Longest String'] == 'Koszty działalności operacyjnej'], x='time', y='Value', color_discrete_sequence=['red'], title='Trend Kosztów'))
+
+            with tab3:
+                z1, z2, z3, z4, z5 = st.columns(5)
+                def show_metric(col, label, key, is_pct=True):
+                    val = curr_m[key] * 100 if is_pct else curr_m[key]
+                    d = get_delta(key)
+                    d_val = d * 100 if d is not None and is_pct else d
+                    col.metric(label, f"{val:.2f}{'%' if is_pct else ''}", delta=f"{d_val:.2f}{'%' if is_pct else ''}" if d is not None else None)
+
+                show_metric(z1, "Marża sprzedaży", "m_sprzedazy")
+                show_metric(z2, "Marża operacyjna", "m_oper")
+                show_metric(z3, "Marża brutto", "m_brutto")
+                show_metric(z4, "Marża netto", "m_netto")
+                show_metric(z5, "Efekt. stopa pod.", "esp")
+
+            with tab4:
+                m1, m2, m3 = st.columns(3)
+                show_metric(m1, "Udz. mat. i energii", "u_mat")
+                show_metric(m1, "Udz. wynagr. i ubezp.", "u_wyn")
+                show_metric(m2, "Udz. usług obcych", "u_uslugi")
+                show_metric(m2, "Pozostałe koszty", "u_pozostale")
+                show_metric(m3, "Koszty rodzajowe", "u_k_rodz")
+
+            with tab5:
+                d_zadl = get_delta("zadluzenie")
+                st.metric("#### Wskaźnik obsługi zadłużenia", f"{curr_m['zadluzenie']:.2f}", delta=f"{d_zadl:.2f}" if d_zadl is not None else None)
+                st.markdown("<font color='purple'>**Optymalna wartość:** >2</font>", unsafe_allow_html=True)
+
+            st.subheader("Szybkie Porady Dyrektora Finansowego")
+            if curr_m:
+                # 1. Marża Netto
+                mn = curr_m['m_netto']
+                if mn < 0.05:
+                    st.info(f"Niska marża netto ({mn*100:.2f}%). Każda złotówka przychodu generuje zbyt mało czystego zysku. Musimy przeanalizować koszty finansowe lub podatkowe.")
+                
+                # 2. Udział wynagrodzeń
+                uw = curr_m['u_wyn']
+                if uw > 0.30:
+                    st.info(f"Wysoki udział wynagrodzeń ({uw*100:.2f}%). Koszty pracy mocno obciążają przychody. Rekomenduję audyt produktywności lub wstrzymanie nowych rekrutacji.")
+                
+                # 3. Marża Operacyjna (EBIT)
+                mo = curr_m['m_oper']
+                if mo < 0.10:
+                    st.info(f"Słaba marża operacyjna ({mo*100:.2f}%). Podstawowa działalność jest mało rentowna. Trzeba podnieść ceny lub wynegocjować lepsze stawki u dostawców materiałów.")
+                
+                # 4. Obsługa zadłużenia
+                zadl = curr_m['zadluzenie']
+                if zadl < 2.0 and zadl != 0:
+                    st.error(f"Wskaźnik obsługi zadłużenia ({zadl:.2f}) jest niepokojący. Zysk operacyjny z amortyzacją ledwo pokrywa odsetki. Ryzyko utraty zaufania banku.")
+
+                # 5. Koszty usług obcych
+                uo = curr_m['u_uslugi']
+                if uo > 0.15:
+                    st.info(f"Wysokie koszty usług obcych ({uo*100:.2f}%). Sprawdźmy, czy nie taniej byłoby wykonywać niektóre procesy wewnątrz firmy (insourcing).")
+
+            # --- 6. JSON Dumps (Aktualizacja kontekstu) ---
             context = {
-                "okres": latest_period,
-                "wskaźniki": metrics,
-                "wykresy": charts,
-                "uwagi": ""
+                "okres_analizy": chosen_period_str,
+                "wskaźniki_bieżące": {k: round(v * 100, 2) if k != 'zadluzenie' else round(v, 2) for k, v in curr_m.items()},
+                "zmiana_wzgledem_poprzedniego_okresu": {k: round(v * 100, 2) if k != 'zadluzenie' else round(v, 2) for k, v in (curr_m.items() if prev_m else {})}
             }
-
-           
-            st.session_state.json_rw = json.loads(json.dumps(context))
-
+            st.session_state.json_rw = context
         else:
             # Dane RZiS w st.session_state.df: kolumny 'Nazwa Pozycji', 'Kwota 1', ..., 'Kwota n'
             df = st.session_state.get('rw_df')
@@ -318,9 +228,35 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
             if st.session_state.rw_method == "Mikro":
                 st.write('')
 
-                # 1) Słownik nazw pozycji, których potrzebujemy
+                # 1. Przygotowanie przyjaznych nazw dla okresów
+                # periods to lista techniczna ['Kwota 1', 'Kwota 2', ...]
+                friendly_names = {}
+                for i, p in enumerate(periods):
+                    if i == 0:
+                        friendly_names[p] = "Aktualny miesiąc"
+                    elif i == 1:
+                        friendly_names[p] = "Poprzedni miesiąc"
+                    else:
+                        friendly_names[p] = f"{i} miesiące wcześniej"
+                
+                inv_friendly = {v: k for k, v in friendly_names.items()}
+
+                # Globalny Selectbox dla RZiS Mikro
+                chosen_friendly = st.selectbox(
+                    "Wybierz okres do analizy:", 
+                    options=list(friendly_names.values()), 
+                    index=0,
+                    key="rw_mikro_period_selector"
+                )
+                
+                # Wybrany okres i okres poprzedni do delty
+                chosen_col = inv_friendly[chosen_friendly]
+                idx = periods.index(chosen_col)
+                prev_col = periods[idx + 1] if idx + 1 < len(periods) else None
+
+                # 2. Słownik nazw pozycji
                 positions = {
-                    'rev':       "Przychody podstawowej działalności operacyjnej",
+                    'rev':      "Przychody podstawowej działalności operacyjnej",
                     'cost':      "Koszty podstawowej działalności operacyjnej",
                     'oth_rev':   "Pozostałe przychody i zyski, w tym:",
                     'oth_cost':  "Pozostałe koszty i straty, w tym:",
@@ -329,192 +265,160 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
                     'net_tot':   "Wynik finansowy netto ogółem"
                 }
 
-                # 2) Helper który pobiera wartość, zwraca 0 gdy brak
-
-                def get_val(key, period):
+                # Helper pobierający wartość
+                def get_val_raw(key, period):
                     return float(get_value(positions[key], period) or 0)
 
-                # --- 2) Ostatni okres i wartości
-                latest = str(periods[0])
-                vals = {k: get_val(k, latest) for k in positions}
+                # Wartości dla wybranego okresu i poprzedniego
+                vals = {k: get_val_raw(k, chosen_col) for k in positions}
+                vals_p = {k: get_val_raw(k, prev_col) for k in positions} if prev_col else None
 
-                # 4) Liczymy np. jakiekolwiek marginy (przykład)
-                rev   = vals['rev']
-                net   = vals['net']
-                margins = {
-                    'Marża netto (%)': net / rev * 100 if rev else 0,
-                }
+                # Funkcja do obliczania wskaźników
+                def calc_rw_metrics(v_dict):
+                    r = v_dict['rev']
+                    n = v_dict['net']
+                    c = v_dict['cost']
+                    oc = v_dict['oth_cost']
+                    t = v_dict['tax']
+                    return {
+                        'net_margin': (n / r * 100) if r else 0,
+                        'gross_margin': ((r - c) / r * 100) if r else 0,
+                        'oper_margin': ((r - c - oc) / r * 100) if r else 0,
+                        'ebitda_margin': ((n + t + oc) / r * 100) if r else 0
+                    }
 
-                # 5) Rozkładamy UI na dwie kolumny
+                m_curr = calc_rw_metrics(vals)
+                m_prev = calc_rw_metrics(vals_p) if vals_p else None
+
+                def get_d(key):
+                    if m_curr and m_prev:
+                        return m_curr[key] - m_prev[key]
+                    return None
+
+                # --- 3) UI: Wykresy ---
                 k1, k2 = st.columns([3, 3])
 
                 with k1:
-                    # — poziomy bar chart (zawsze widoczny)
-                    labels = [
-                        'Przychody', 'Koszty operacyjne', 'Pozostałe przychody',
-                        'Pozostałe koszty', 'Podatek dochodowy', 'Zysk netto',
-                        'Wynik finansowy netto ogółem'
-                    ]
-                    values = [
-                        vals['rev'], vals['cost'], vals['oth_rev'],
-                        vals['oth_cost'], vals['tax'], vals['net'], vals['net_tot']
-                    ]
-
-                    # Sortowanie danych
+                    labels = ['Przychody', 'Koszty oper.', 'Pozost. przych.', 'Pozost. koszty', 'Podatek', 'Zysk netto', 'Wynik ogółem']
+                    values = [vals['rev'], vals['cost'], vals['oth_rev'], vals['oth_cost'], vals['tax'], vals['net'], vals['net_tot']]
+                    
                     sorted_labels, sorted_values = zip(*sorted(zip(labels, values), key=lambda x: x[1]))
 
                     fig_bar = go.Figure(go.Bar(
-                        x=sorted_values,
-                        y=sorted_labels,
-                        orientation='h',
+                        x=sorted_values, y=sorted_labels, orientation='h',
                         marker_color=['green' if v >= 0 else 'red' for v in sorted_values]
                     ))
-                    fig_bar.update_layout(
-                        title=f"Pozycje RZiS – okres {latest}",
-                        xaxis_title='Kwota (zł)', height=500, margin=dict(l=150)
-                    )
+                    fig_bar.update_layout(title=f"Pozycje RZiS – {chosen_friendly}", xaxis_title='Kwota (zł)', height=500)
                     st.plotly_chart(fig_bar)
 
                 with k2:
-                    # — dwa piecharty w zakładkach
-                    koszty = {
-                        'Koszty': [positions[k] for k in ['cost','oth_cost']],
-                        'Wartość': [vals['cost'], vals['oth_cost']]
-                    }
-                    przychody = {
-                        'Przychody': [positions[k] for k in ['rev','oth_rev','net_tot']],
-                        'Wartość':   [vals['rev'], vals['oth_rev'], vals['net_tot']]
-                    }
+                    tab_k, tab_p = st.tabs(["Struktura Kosztów", "Struktura Przychodów"])
+                    with tab_k:
+                        fig_k = px.pie(names=['Operacyjne', 'Pozostałe'], values=[vals['cost'], vals['oth_cost']], hole=0.4)
+                        st.plotly_chart(fig_k)
+                    with tab_p:
+                        fig_p = px.pie(names=['Operacyjne', 'Pozostałe', 'Wynik ogółem'], values=[vals['rev'], vals['oth_rev'], vals['net_tot']], hole=0.4)
+                        st.plotly_chart(fig_p)
 
-                    fig_koszty = px.pie(koszty, names='Koszty', values='Wartość', hole=0.4)
-                    fig_przychody = px.pie(przychody, names='Przychody', values='Wartość', hole=0.4)
+                # --- 4) Metryki z Deltami ---
+                st.subheader(f"Kluczowe wskaźniki - {chosen_friendly}")
+                m_cols = st.columns(4)
+                
+                m_labels = [
+                    ("Marża netto", 'net_margin'),
+                    ("Marża brutto", 'gross_margin'),
+                    ("Marża operacyjna", 'oper_margin'),
+                    ("EBITDA (%)", 'ebitda_margin')
+                ]
 
-                    tab1, tab2 = st.tabs(["Struktura Kosztów", "Struktura Przychodów"])
-                    with tab1:
-                        fig_koszty.update_layout( width=500, height=500)
-                        st.plotly_chart(fig_koszty)
-                    with tab2:
-                        fig_przychody.update_layout(width=500, height=500)
-                        st.plotly_chart(fig_przychody)
+                for col, (label, key) in zip(m_cols, m_labels):
+                    val = m_curr[key]
+                    delta = get_d(key)
+                    col.metric(label, f"{val:.2f}%", delta=f"{delta:.2f}%" if delta is not None else None)
 
-                # 6) Metryki / wskaźniki jako liczby
-                st.subheader("Kluczowe wskaźniki")
-                m1,m2,m3,m4,m5 = st.columns(5)
-                with m1:
-                    for name, val in margins.items():
-                        st.metric(name, f"{val:.2f}%")
-
-                with m2:
-                    st.metric(label="Marża brutto", value=f"{round((vals['rev'] - vals['cost']) / vals['rev'] * 100, 2)}%")
-                with m3:
-                    st.metric(label="Marża operacyjna", value=f"{round((vals['rev'] - vals['cost'] - vals['oth_cost']) / vals['rev'] * 100, 2)}%")
-                with m4:  
-                    st.metric(label="Rentowność netto", value=f"{round(vals['net'] / vals['rev'] * 100, 2)}%")
-                with m5:  
-                    st.metric(label="EBITDA", value=f"{round((vals['net'] + vals['tax'] + vals['oth_cost']) / vals['rev'] * 100, 2)}%")
-
-                # 7) Dodatkowe wizualizacje, gdy jest więcej niż 1 okres
+                # --- 5) Trendy (jeśli > 1 okres) ---
                 if st.session_state.liczba_okresow_rzis > 1:
-                    tab1, tab2 = st.tabs(["Wartość RZiS", "Marże"])
-                    # budujemy df_m tak jak w przykładzie
-                    df_m = pd.DataFrame({
-                        'Okres': periods,
-                        'Przychody':     [get_val('rev', p) for p in periods],
-                        'Zysk netto':    [get_val('net', p) for p in periods]
+                    st.write("---")
+                    df_trend = pd.DataFrame({
+                        'Okres': [friendly_names[p] for p in periods],
+                        'Przychody': [get_val_raw('rev', p) for p in periods],
+                        'Zysk netto': [get_val_raw('net', p) for p in periods]
                     })
-                    df_m['Marża netto (%)'] = df_m['Zysk netto'] / df_m['Przychody'] * 100
+                    df_trend['Marża netto (%)'] = (df_trend['Zysk netto'] / df_trend['Przychody'] * 100).fillna(0)
 
-                    with tab1:
-                        fig_line = px.line(df_m, x='Okres', y=['Przychody','Zysk netto'], title="Wartości RZiS w czasie")
-                        fig_line.update_xaxes(autorange='reversed')
-                        st.plotly_chart(fig_line)
-                    with tab2:
-                        fig_margin = px.line(df_m, x='Okres', y=['Marża netto (%)'], title="Marża netto w czasie", markers=True)
-                        fig_margin.update_xaxes(autorange='reversed')
-                        st.plotly_chart(fig_margin)
-                else:
-                    st.info(f"Dane tylko za jeden okres: {latest}")
+                    t1, t2 = st.tabs(["Trendy wartości", "Trendy marż"])
+                    with t1:
+                        fig_l = px.line(df_trend, x='Okres', y=['Przychody', 'Zysk netto'], title="Wartości w czasie", markers=True)
+                        fig_l.update_xaxes(autorange='reversed')
+                        st.plotly_chart(fig_l)
+                    with t2:
+                        fig_m = px.line(df_trend, x='Okres', y='Marża netto (%)', title="Marża netto w czasie", markers=True)
+                        fig_m.update_xaxes(autorange='reversed')
+                        st.plotly_chart(fig_m)
 
+                st.subheader("Szybkie Porady Dyrektora Finansowego")
+                # 1. Marża Netto
+                if m_curr['net_margin'] < 3:
+                    st.info(f"Marża netto mikro-jednostki ({m_curr['net_margin']:.2f}%) jest zbyt niska. Margines błędu jest minimalny. Każdy wzrost kosztów energii nas pogrąży.")
                 
+                # 2. Koszty operacyjne vs Przychody
+                if vals['cost'] > vals['rev'] * 0.8:
+                    st.info(f"Koszty operacyjne zjadają ponad 80% Twoich przychodów. Przy tej skali działalności musisz agresywnie szukać oszczędności w kosztach stałych.")
                 
-                # --- 3) Metryki (po polsku)
-                metrics = {
-                    "marża_netto_%": (vals['net'] / vals['rev'] * 100) if vals['rev'] else None,
-                    "marża_brutto_%": ((vals['rev'] - vals['cost']) / vals['rev'] * 100) if vals['rev'] else None,
-                    "marża_operacyjna_%": ((vals['rev'] - vals['cost'] - vals['oth_cost']) / vals['rev'] * 100) if vals['rev'] else None,
-                    "rentowność_netto_%": (vals['net'] / vals['rev'] * 100) if vals['rev'] else None,
-                    "EBITDA_%": ((vals['net'] + vals['tax'] + vals['oth_cost']) / vals['rev'] * 100) if vals['rev'] else None
-                }
+                # 3. Pozostałe koszty
+                if vals['oth_cost'] > vals['net'] * 0.5 and vals['net'] > 0:
+                    st.warning(f"Pozostałe koszty i straty są bardzo wysokie względem zysku. Wygląda na to, że masz dużo zdarzeń losowych lub kar. Trzeba to uszczelnić.")
+                
+                # 4. EBITDA
+                if m_curr['ebitda_margin'] < 8:
+                    st.info(f"Niska marża EBITDA ({m_curr['ebitda_margin']:.2f}%). Firma generuje mało gotówki operacyjnej na inwestycje i rozwój.")
 
-                # --- 4) Surowe dane do wykresów ---
+                # 5. Wynik ogółem vs Netto
+                if vals['net_tot'] < vals['net']:
+                    st.info("Wynik netto ogółem jest niższy niż zysk z działalności. Coś poza podstawowym biznesem generuje straty – sprawdź operacje finansowe.")
 
-                # 4.1 Bar poziomy
-                bar_labels = [
-                    'Przychody', 'Koszty operacyjne', 'Pozostałe przychody',
-                    'Pozostałe koszty', 'Podatek dochodowy', 'Zysk netto',
-                    'Wynik netto ogółem'
-                ]
-                bar_values = [
-                    vals['rev'], vals['cost'], vals['oth_rev'],
-                    vals['oth_cost'], vals['tax'], vals['net'], vals['net_tot']
-                ]
-
-                # Posortuj po wartości – bez kluczy liczbowych!
-                sorted_pairs = sorted(zip(bar_labels, bar_values), key=lambda x: x[1])
-                bar_labels_sorted = [label for label, _ in sorted_pairs]
-                bar_values_sorted = [value for _, value in sorted_pairs]
-
-                # 4.2 Donuty
-                donut_koszty = {
-                    "labels": ["Koszty operacyjne", "Pozostałe koszty"],
-                    "values": [vals['cost'], vals['oth_cost']]
-                }
-                donut_przychody = {
-                    "labels": ["Przychody operacyjne", "Pozostałe przychody", "Wynik netto ogółem"],
-                    "values": [vals['rev'], vals['oth_rev'], vals['net_tot']]
-                }
-
-                # 4.3 Serie czasowe – bez int-key dictów!
-                charts_timeseries = {}
-                if st.session_state.liczba_okresow_rzis > 1:
-                    ts_periods = [str(p) for p in periods]
-                    ts_rev = [get_val('rev', p) for p in periods]
-                    ts_net = [get_val('net', p) for p in periods]
-                    ts_margin = [(n / r * 100 if r else None) for n, r in zip(ts_net, ts_rev)]
-                    charts_timeseries = {
-                        "periods": ts_periods,
-                        "series": {
-                            "Przychody": ts_rev,
-                            "Zysk netto": ts_net,
-                            "Marża netto %": ts_margin
-                        }
-                    }
-                uwagi=''
-                # --- 5) Budowanie finalnego context i zapis ---
-
+                # --- 6) Budowanie JSON ---
                 context = {
-                    "okres": latest,
-                    "wskaźniki": metrics,
-                    "wykresy": {
-                        "bar_poziomy_rzis": {
-                            "labels": bar_labels_sorted,
-                            "values": bar_values_sorted
-                        },
-                        "donut_koszty": donut_koszty,
-                        "donut_przychody": donut_przychody,
-                        **({"timeseries_rzis": charts_timeseries} if charts_timeseries else {})
+                    "okres": chosen_friendly,
+                    "wskaźniki": {
+                        "marża_netto_%": round(m_curr['net_margin'], 2),
+                        "marża_brutto_%": round(m_curr['gross_margin'], 2),
+                        "marża_operacyjna_%": round(m_curr['oper_margin'], 2),
+                        "ebitda_%": round(m_curr['ebitda_margin'], 2)
                     },
-                    "uwagi": uwagi
+                    "wartosci_wybranego_okresu": vals,
+                    "zmiana_vs_poprzedni": {k: round(get_d(k), 2) for k in m_curr if get_d(k) is not None}
                 }
-
-                # Wyświetl i zapisz
-                
-                cleaned_json = json.loads(json.dumps(context))  # json-legal
-                st.session_state.json_rw = cleaned_json
-
+                st.session_state.json_rw = json.loads(json.dumps(context, ensure_ascii=False))
             #_____________________________________________________________________________________________________________________________
 
             if st.session_state.rw_method == "Mały Kalkulacyjny":
+                # 1. Mapowanie nazw na przyjazne dla użytkownika
+                friendly_names = {}
+                for i, p in enumerate(periods):
+                    if i == 0:
+                        friendly_names[p] = "Aktualny miesiąc"
+                    elif i == 1:
+                        friendly_names[p] = "Poprzedni miesiąc"
+                    else:
+                        friendly_names[p] = f"{i} miesiące wcześniej"
+                
+                inv_friendly = {v: k for k, v in friendly_names.items()}
+
+                # Lokalny Selectbox dla wyboru okresu
+                chosen_friendly = st.selectbox(
+                    "Wybierz okres do analizy (Mały Kalkulacyjny):", 
+                    options=list(friendly_names.values()), 
+                    index=0,
+                    key="rw_maly_kalk_selector"
+                )
+                
+                # Wybrany okres i okres poprzedni do delty
+                chosen_col = inv_friendly[chosen_friendly]
+                idx = periods.index(chosen_col)
+                prev_col = periods[idx + 1] if idx + 1 < len(periods) else None
+
+                # 2. Słownik nazw pozycji (pozostawiony bez zmian)
                 positions = {
                     'revenue': "Przychody netto ze sprzedaży produktów, towarów i materialów",
                     'cogs': "Koszty sprzedanych produktów, towarów i materialów",
@@ -537,217 +441,168 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
                     'profit_net': "Zysk (strata) netto (J - K)"
                 }
 
-                # Funkcja do pobrania wartości dla każdej pozycji
-                def get_val(key, period):
+                # Helper pobierający wartość
+                def get_val_raw(key, period):
                     name = positions[key]
-                    return get_value(name, period)
+                    return float(get_value(name, period) or 0)
 
-                # Wartości dla najnowszego okresu:
-                latest = periods[0]
-                vals = {k: get_val(k, latest) for k in positions}
+                # Wartości dla wybranego okresu i poprzedniego
+                vals = {k: get_val_raw(k, chosen_col) for k in positions}
+                vals_p = {k: get_val_raw(k, prev_col) for k in positions} if prev_col else None
 
-                # Obliczenie marż
-                gross = vals['op_profit']
-                rev = vals['revenue']
-                net = vals['profit_net']
+                # Funkcja do obliczania wskaźników (marż)
+                def calc_kalk_metrics(v_dict):
+                    rev = v_dict['revenue']
+                    if not rev: return {'brutto': 0, 'oper': 0, 'netto': 0}
+                    return {
+                        'brutto': v_dict['op_profit'] / rev * 100,
+                        'oper': v_dict['op_profit'] / rev * 100, # W małym kalk. zysk ze sprzedaży to często punkt wyjścia
+                        'netto': v_dict['profit_net'] / rev * 100
+                    }
 
+                m_curr = calc_kalk_metrics(vals)
+                m_prev = calc_kalk_metrics(vals_p) if vals_p else None
 
-                k1,k2 = st.columns([2,5])
+                def get_d(key):
+                    if m_curr and m_prev:
+                        diff = m_curr[key] - m_prev[key]
+                        return diff if abs(diff) > 1e-6 else None
+                    return None
 
-                margins = {
-                    'Marża brutto': gross / rev * 100 if rev else 0,
-                    'Marża operacyjna': vals['op_profit'] / rev * 100 if rev else 0,
-                    'Marża netto': net / rev * 100 if rev else 0
-                }
-                with k2:
-                    # Wykres słupkowy - struktura kosztów dla ostatniego okresu
-                    fig_bar = px.bar(
-                        x=['Przychody', 'Koszty P+T+M', 'Koszty sprzedaży', 'Koszty ogólne', 'Zysk oper.'],
-                        y=[rev, -vals['cogs'], -vals['selling'], -vals['admin'], gross],
-                        title=f"Struktura RZiS za ostatni okres",
-                        orientation='v'
-                    )
-                    fig_bar.update_layout(yaxis_title='Kwota')
-                    fig_bar.update_traces(marker_color=['blue' if y >= 0 else 'red' for y in [rev, -vals['cogs'], -vals['selling'], -vals['admin'], gross]])
-                    st.plotly_chart(fig_bar)
-
-                
-                    # Dane dla piechartów
-                koszty = {
-                    'Koszty': [positions[k] for k in ['cogs', 'selling', 'admin', 'other_op_cost', 'fin_cost', 'interest_cost', 'loss_fin', 'fair_val_loss']],
-                    'Wartość': [vals[k] for k in ['cogs', 'selling', 'admin', 'other_op_cost', 'fin_cost', 'interest_cost', 'loss_fin', 'fair_val_loss']]
-                }
-
-                przychody = {
-                    'Przychody': [positions[k] for k in ['revenue', 'other_op_rev', 'fin_rev', 'dividends', 'interest_rev', 'gain_fin', 'fair_val_fin']],
-                    'Wartość': [vals[k] for k in ['revenue', 'other_op_rev', 'fin_rev', 'dividends', 'interest_rev', 'gain_fin', 'fair_val_fin']]
-                }
-
-                # Tworzenie piechartów
-                fig_koszty = px.pie(koszty, names='Koszty', values='Wartość')
-                fig_przychody = px.pie(przychody, names='Przychody', values='Wartość')
+                # --- 3. UI: Wykresy i Wskaźniki ---
+                k1, k2 = st.columns([2, 5])
 
                 with k1:
-                    # Wskaźniki - liczby w formie wykresu Indicator (Plotly Graph Objects)
+                    # Wskaźniki Indicator z deltami
                     fig_ind = go.Figure()
-                    for i, (name, val) in enumerate(margins.items()):
+                    m_display = [('Marża brutto', 'brutto'), ('Marża operacyjna', 'oper'), ('Marża netto', 'netto')]
+                    
+                    for i, (name, key) in enumerate(m_display):
+                        delta_val = get_d(key)
                         fig_ind.add_trace(go.Indicator(
                             mode="number+delta",
-                            value=val,
-                            number={'suffix': "%"},
-                            title={'text': name},
-                            domain={'x': [0, 1], 'y': [i/3, (i+1)/3]}
+                            value=m_curr[key],
+                            number={'suffix': "%", 'valueformat': ".2f"},
+                            delta={'reference': m_prev[key] if m_prev else m_curr[key], 'position': "bottom", 'valueformat': ".2f"},
+                            title={'text': name, 'font': {'size': 16}},
+                            domain={'x': [0, 1], 'y': [i/3, (i+0.8)/3]}
                         ))
-                    fig_ind.update_layout(height=500, title='Marże')
+                    fig_ind.update_layout(height=500, margin=dict(t=50, b=50, l=20, r=20))
                     st.plotly_chart(fig_ind)
-                        
-             
 
+                with k2:
+                    # Wykres słupkowy struktury kosztów
+                    rev = vals['revenue']
+                    fig_bar = px.bar(
+                        x=['Przychody', 'Koszty P+T+M', 'Koszty sprzedaży', 'Koszty ogólne', 'Zysk oper.'],
+                        y=[rev, -vals['cogs'], -vals['selling'], -vals['admin'], vals['op_profit']],
+                        title=f"Struktura RZiS – {chosen_friendly}",
+                        color=['P', 'K', 'K', 'K', 'Z'],
+                        color_discrete_map={'P': 'blue', 'K': 'red', 'Z': 'green'}
+                    )
+                    fig_bar.update_layout(yaxis_title='Kwota (zł)', showlegend=False)
+                    st.plotly_chart(fig_bar)
+
+                # --- 4. Struktury (Piecharts) ---
                 tab1, tab2 = st.tabs(["Struktura Kosztów", "Struktura Przychodów"])
                 with tab1:
-                    fig_koszty.update_layout( title='Struktura kosztów',
-                            legend=dict(
-                                orientation="v" 
-                            )
-                        )
-
-                    
-                    st.plotly_chart(fig_koszty)
+                    koszty_data = {
+                        'Koszty': [positions[k] for k in ['cogs', 'selling', 'admin', 'other_op_cost', 'fin_cost']],
+                        'Wartość': [vals[k] for k in ['cogs', 'selling', 'admin', 'other_op_cost', 'fin_cost']]
+                    }
+                    st.plotly_chart(px.pie(koszty_data, names='Koszty', values='Wartość', hole=0.4, title="Podział kosztów"))
+                
                 with tab2:
-                    fig_przychody.update_layout( title='Struktura przychodów')
-                    st.plotly_chart(fig_przychody)
-            
+                    przychody_data = {
+                        'Przychody': [positions[k] for k in ['revenue', 'other_op_rev', 'fin_rev']],
+                        'Wartość': [vals[k] for k in ['revenue', 'other_op_rev', 'fin_rev']]
+                    }
+                    st.plotly_chart(px.pie(przychody_data, names='Przychody', values='Wartość', hole=0.4, title="Podział przychodów"))
 
-
-
-                # Dodatkowe wizualizacje przy wieloletnich danych
+                # --- 5. Trendy w czasie ---
                 if st.session_state.liczba_okresow_rzis > 1:
-                    tab1, tab2 = st.tabs(["Wartość RZiS", "Marże"])
-                    # DataFrame metryk w czasie
-                    df_m = pd.DataFrame({
-                        'Okres': periods,
-                        'Przychody': [get_val('revenue', p) for p in periods],
-                        'Zysk operacyjny': [get_val('op_profit', p) for p in periods],
-                        'Zysk brutto': [get_val('profit_brutto', p) for p in periods],
-                        'Zysk netto': [get_val('profit_net', p) for p in periods]
+                    st.write("---")
+                    df_trend = pd.DataFrame({
+                        'Okres': [friendly_names[p] for p in periods],
+                        'Przychody': [get_val_raw('revenue', p) for p in periods],
+                        'Zysk operacyjny': [get_val_raw('op_profit', p) for p in periods],
+                        'Zysk netto': [get_val_raw('profit_net', p) for p in periods]
                     })
-                    with tab1:
-                    # Wykres linii wartości
-                        fig_line = px.line(
-                            df_m,
-                            x='Okres',
-                            y=['Przychody', 'Zysk operacyjny', 'Zysk netto'],
-                            title='Wartości RZiS w czasie'
-                        )
-                        fig_line.update_xaxes(autorange='reversed')
-                        st.plotly_chart(fig_line)
+                    
+                    t1, t2 = st.tabs(["Trendy wartości", "Trendy marż"])
+                    with t1:
+                        fig_l = px.line(df_trend, x='Okres', y=['Przychody', 'Zysk netto'], markers=True)
+                        fig_l.update_xaxes(autorange='reversed')
+                        st.plotly_chart(fig_l)
+                    with t2:
+                        df_trend['Marża netto %'] = (df_trend['Zysk netto'] / df_trend['Przychody'] * 100).fillna(0)
+                        fig_m = px.line(df_trend, x='Okres', y='Marża netto %', markers=True)
+                        fig_m.update_xaxes(autorange='reversed')
+                        st.plotly_chart(fig_m)
 
-                    with tab2:
-                        # Wykres linii marż
-                        df_m['Marża operacyjna'] = df_m['Zysk operacyjny'] / df_m['Przychody'] * 100
-                        df_m['Marża netto'] = df_m['Zysk netto'] / df_m['Przychody'] * 100
-                        fig_margin = px.line(
-                            df_m,
-                            x='Okres',
-                            y=['Marża operacyjna', 'Marża netto'],
-                            title='Marże finansowe w czasie'
-                        )
-                        fig_margin.update_xaxes(autorange='reversed')
-                        st.plotly_chart(fig_margin)
-                elif st.session_state.liczba_okresow == 1:
-                    # Jeden okres - informacja i powtórzenie wykresów
-                    st.info(f"Dane za pojedynczy okres: {latest}")
-                    # (fig_bar i fig_ind już narysowane powyżej)
+                st.subheader("Szybkie Porady Dyrektora Finansowego")
+                # 1. Marża Brutto ze sprzedaży
+                if m_curr['brutto'] < 15:
+                    st.info(f"Marża brutto ({m_curr['brutto']:.2f}%) jest niska. Koszt wytworzenia produktów lub zakupu towarów (COGS) jest zbyt wysoki w relacji do ceny sprzedaży.")
+                
+                # 2. Koszty Zarządu
+                if vals['admin'] > vals['revenue'] * 0.1:
+                    st.info(f"Koszty ogólnego zarządu ({vals['admin']:,.2f} zł) przekraczają 10% przychodów. Administracja staje się zbyt droga dla tej skali firmy.")
+                
+                # 3. Koszty Sprzedaży
+                if vals['selling'] > vals['revenue'] * 0.05:
+                    st.info("Koszty sprzedaży są wysokie. Czy marketing i logistyka przekładają się na odpowiedni wzrost wolumenu? Warto sprawdzić ROI z kampanii.")
+                
+                # 4. Rentowność Netto
+                if m_curr['netto'] < 5:
+                    st.info(f"Końcowa rentowność netto ({m_curr['netto']:.2f}%) nie pozwala na szybki samofinansujący się rozwój. Inwestorzy mogą być niezadowoleni.")
 
-                                # --- Budowanie JSON dla Małego Kalkulacyjnego ---
+                # 5. Podatek dochodowy
+                if vals['tax'] > vals['profit_brutto'] * 0.25 and vals['profit_brutto'] > 0:
+                    st.info("Efektywna stawka podatkowa wydaje się wysoka. Warto skonsultować z doradcą podatkowym ulgi (np. B+R lub IP Box).")
 
-                # 1) Metryki (marże)
-                metrics = {
-                    "marża_brutto_%": gross / rev * 100 if rev else None,
-                    "marża_operacyjna_%": margins['Marża operacyjna'],
-                    "marża_netto_%": margins['Marża netto']
+                # --- 6. JSON Dumps (Eksport danych) ---
+                export_context = {
+                    "okres": chosen_friendly,
+                    "wskaźniki": {
+                        "marża_brutto_%": round(m_curr['brutto'], 2),
+                        "marża_operacyjna_%": round(m_curr['oper'], 2),
+                        "marża_netto_%": round(m_curr['netto'], 2)
+                    },
+                    "surowe_wartosci": vals,
+                    "delta_vs_poprzedni": {k: round(get_d(k), 2) for k in m_curr if get_d(k) is not None}
                 }
-
-                # 2) Surowe dane do wykresów
-
-                # 2.1: bar (jak w fig_bar)
-                bar_labels = ['Przychody', 'Koszty P+T+M', 'Koszty sprzedaży', 'Koszty ogólne', 'Zysk operacyjny']
-                bar_values = [
-                    rev,
-                    -vals['cogs'],
-                    -vals['selling'],
-                    -vals['admin'],
-                    gross
-                ]
-                # pakujemy bez sortowania
-                bar_chart = {
-                    "labels": bar_labels,
-                    "values": bar_values
-                }
-
-                # 2.2: donuty
-                donut_costs = {
-                    "labels": ['Koszty P+T+M', 'Koszty sprzedaży', 'Koszty ogólnego zarządu',
-                               'Pozostałe koszty operacyjne', 'Koszty finansowe', 'Odsetki kosztowe',
-                               'Strata z rozchodu aktywów finansowych', 'Aktualizacja wartoci aktywów finansowych'],
-                    "values": [
-                        vals['cogs'], vals['selling'], vals['admin'], vals['other_op_cost'],
-                        vals['fin_cost'], vals['interest_cost'], vals['loss_fin'], vals['fair_val_loss']
-                    ]
-                }
-                donut_revenues = {
-                    "labels": ['Przychody netto ze sprzedaży', 'Pozostałe przychody operacyjne',
-                               'Przychody finansowe', 'Dywidendy i udziały', 'Odsetki przychodowe',
-                               'Zysk z tytułu rozchodu aktywów', 'Aktualizacja wartoci aktywów finansowych'],
-                    "values": [
-                        vals['revenue'], vals['other_op_rev'], vals['fin_rev'], vals['dividends'],
-                        vals['interest_rev'], vals['gain_fin'], vals['fair_val_fin']
-                    ]
-                }
-
-                # 2.3: timeseries (gdy jest >1 okres)
-                timeseries = {}
-                if st.session_state.liczba_okresow_rzis > 1:
-                    ts_periods = [str(p) for p in periods]
-                    ts_rev     = [get_val('revenue', p) for p in periods]
-                    ts_op      = [get_val('op_profit', p) for p in periods]
-                    ts_net     = [get_val('profit_net', p) for p in periods]
-                    ts_margin_op  = [(o / r * 100 if r else None) for o, r in zip(ts_op, ts_rev)]
-                    ts_margin_net = [(n / r * 100 if r else None) for n, r in zip(ts_net, ts_rev)]
-
-                    timeseries = {
-                        "periods": ts_periods,
-                        "series": {
-                            "Przychody": ts_rev,
-                            "Zysk operacyjny": ts_op,
-                            "Zysk netto": ts_net,
-                            "Marża operacyjna %": ts_margin_op,
-                            "Marża netto %": ts_margin_net
-                        }
-                    }
-
-                # 3) Końcowy kontekst JSON
-                context = {
-                    "okres": str(latest),
-                    "wskaźniki": metrics,
-                    "wykresy": {
-                        "bar_struktura": bar_chart,
-                        "donut_koszty": donut_costs,
-                        "donut_przychody": donut_revenues,
-                        **({"timeseries_rzis": timeseries} if timeseries else {})
-                    }
-                }
-
-                # 4) Wyświetlenie i zapis
-               
-                st.session_state.json_rw = json.loads(json.dumps(context))
-
+                st.session_state.json_rw = json.loads(json.dumps(export_context, ensure_ascii=False, indent=2))
 
             if st.session_state.rw_method == "Mały Porównawczy":
+                # ---------------------------------------------------------
+                # 1. MAPOWANIE NAZW I WYBÓR OKRESU
+                # ---------------------------------------------------------
+                # periods to lista techniczna ['Kwota 1', 'Kwota 2', ...]
+                friendly_names = {}
+                for i, p in enumerate(periods):
+                    if i == 0:
+                        friendly_names[p] = "Aktualny miesiąc"
+                    elif i == 1:
+                        friendly_names[p] = "Poprzedni miesiąc"
+                    else:
+                        friendly_names[p] = f"{i} miesiące wcześniej"
 
-                # -----------------------------------------
-            # WIZUALIZACJE I WSKAŹNIKI RZiS
-            # -----------------------------------------
+                inv_friendly = {v: k for k, v in friendly_names.items()}
+
+                # Lokalny wybór okresu
+                chosen_friendly = st.selectbox(
+                    "Wybierz okres do analizy (Mały Porównawczy):", 
+                    options=list(friendly_names.values()), 
+                    index=0,
+                    key="rw_maly_porownawczy_selector"
+                )
+
+                main_period = inv_friendly[chosen_friendly]
+
+                # Określenie okresu do delty
+                idx = periods.index(main_period)
+                prev_period = periods[idx + 1] if idx + 1 < len(periods) else None
 
                 # Kluczowe pozycje finansowe
                 positions = {
@@ -755,279 +610,230 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
                     "koszty_operacyjne": 'Koszty działalności operacyjnej',
                     "zysk_sprzedaz": 'Zysk (strata) ze sprzedaży (A - B)',
                     "zysk_netto": 'Zysk (strata) netto (H - I)',
+                    "podatek": 'Podatek dochodowy',
                     "amortyzacja": 'Amortyzacja',
                     "wynagrodzenia": 'Wynagrodzenia',
                     "uslugi_obce": 'Usługi obce',
                     "materialy_energia": 'Zużycie materiałów i energii',
-                    
                 }
 
-                # Nazwa okresu głównego (ostatniego)
-                main_period = periods[0]
+                # Funkcja pomocnicza do pobierania wartości
+                def get_v(pos_label, period):
+                    val = get_value(pos_label, period)
+                    return float(val) if val is not None else 0.0
 
+                # ---------------------------------------------------------
+                # 2. OBLICZENIA WSKAŹNIKÓW I DELT
+                # ---------------------------------------------------------
+                def calc_metrics(period):
+                    if not period: return None
+                    p = get_v(positions["przychody"], period)
+                    if p == 0: return None
+                    return {
+                        "net_rel": (get_v(positions["zysk_netto"], period) / p) * 100,
+                        "sale_rel": (get_v(positions["zysk_sprzedaz"], period) / p) * 100,
+                        "op_cost_share": (get_v(positions["koszty_operacyjne"], period) / p) * 100
+                    }
 
+                curr_m = calc_metrics(main_period)
+                prev_m = calc_metrics(prev_period) if prev_period else None
+
+                def get_d(key):
+                    if curr_m and prev_m:
+                        diff = curr_m[key] - prev_m[key]
+                        return diff if abs(diff) > 1e-6 else None
+                    return None
+
+                # ---------------------------------------------------------
+                # 3. WIZUALIZACJE GÓRNE
+                # ---------------------------------------------------------
                 k1, k2 = st.columns([2, 5])
 
                 with k2:
-                    # Dane dla wykresu słupkowego
-                    pozycje = ['Przychody netto ze sprzedaży', 'Koszty działalności operacyjnej', 'Zysk ze sprzedaży', 'Podatek dochodowy', 'Zysk netto']
-                    wartosci = [get_value(pos, main_period) for pos in ['Przychody netto ze sprzedaży i zrównane z nimi', 'Koszty działalności operacyjnej', 'Zysk (strata) ze sprzedaży (A - B)', 'Podatek dochodowy', 'Zysk (strata) netto (H - I)']]
-
-
-                    # Tworzenie wykresu słupkowego
-                    fig_bar = px.bar(x=pozycje, y=wartosci, orientation='v', title='Pozycje z Rachunku Wyników')
-
-                    fig_bar.update_layout(xaxis_title=None, yaxis_title=None)
-                    # Wyświetlanie wykresu słupkowego
-                    st.plotly_chart(fig_bar)
-                    # Wykres słupkowy kosztów operacyjnych
-                    koszty = ['Amortyzacja', 'Zużycie materiałów i energii', 'Usługi obce', 'Wynagrodzenia']
-                    data_koszty = {
-                        "Koszt": koszty,
-                        "Wartość": [get_value(pos, main_period) for pos in koszty]
-                    }
+                    # Wykres słupkowy głównych pozycji
+                    labels_bar = ['Przychody netto', 'Koszty oper.', 'Zysk sprzedaż', 'Podatek', 'Zysk netto']
+                    vals_bar = [
+                        get_v(positions['przychody'], main_period),
+                        get_v(positions['koszty_operacyjne'], main_period),
+                        get_v(positions['zysk_sprzedaz'], main_period),
+                        get_v(positions['podatek'], main_period),
+                        get_v(positions['zysk_netto'], main_period)
+                    ]
                     
+                    fig_bar = px.bar(x=labels_bar, y=vals_bar, title=f'Główne pozycje RZiS: {chosen_friendly}')
+                    fig_bar.update_layout(xaxis_title=None, yaxis_title="PLN")
+                    st.plotly_chart(fig_bar, use_container_width=True)
 
                 with k1:
+                    # WSKAŹNIKI Z DELTAMI
+                    st.write("### Wskaźniki")
+                    if curr_m:
+                        # Rentowność netto
+                        d = get_delta = get_d("net_rel")
+                        st.metric(label="Rentowność netto", value=f"{curr_m['net_rel']:.2f}%", 
+                                delta=f"{d:.2f}%" if d is not None else None)
+                        
+                        # Rentowność ze sprzedaży
+                        d = get_d("sale_rel")
+                        st.metric(label="Rentowność ze sprzedaży", value=f"{curr_m['sale_rel']:.2f}%", 
+                                delta=f"{d:.2f}%" if d is not None else None)
+                        
+                        # Udział kosztów (Inverse - wzrost kosztów to zjawisko negatywne)
+                        d = get_d("op_cost_share")
+                        st.metric(label="Udział kosztów operacyjnych", value=f"{curr_m['op_cost_share']:.2f}%", 
+                                delta=f"{d:.2f}%" if d is not None else None, delta_color="inverse")
+                    else:
+                        st.warning("Brak danych przychodowych dla tego okresu.")
 
-                    # WSKAŹNIKI (dla jednego okresu)
-                    st.write('')
-                    st.write('')
-                    przychody = get_value(positions["przychody"], main_period)
-                    zysk_netto = get_value(positions["zysk_netto"], main_period)
-                    zysk_sprzedaz = get_value(positions["zysk_sprzedaz"], main_period)
-                    koszty = get_value(positions["koszty_operacyjne"], main_period)
+                # ---------------------------------------------------------
+                # 4. STRUKTURA (PIE CHARTS)
+                # ---------------------------------------------------------
+                tab1, tab2, tab3 = st.tabs(["Struktura kosztów operacyjnych", "Struktura przychodów", "Struktura kosztów pełna"])
 
-                    
-                   
-                    st.metric(label="Rentowność netto", value=f"{round((zysk_netto / przychody) * 100, 2)}%")
-                
-                    st.metric(label="Rentowność ze sprzedaży", value=f"{round((zysk_sprzedaz / przychody) * 100, 2)}%")
-                
-                    st.metric(label="Udział kosztów operacyjnych w przychodach", value=f"{round((koszty / przychody) * 100, 2)}%")
+                # Przygotowanie danych do piechartów
+                przychody_lista = ['Przychody netto ze sprzedaży i zrównane z nimi', 'Pozostałe przychody operacyjne, w tym:', 'Przychody finansowe, w tym:']
+                przychody_data = pd.DataFrame({
+                    "Kategoria": przychody_lista,
+                    "Wartość": [get_v(pos, main_period) for pos in przychody_lista]
+                })
 
+                koszty_lista = ['Koszt wytworzenia produktów na własne potrzeby jednostki', 'Koszty działalności operacyjnej', 'Amortyzacja', 'Zużycie materiałów i energii', 'Usługi obce', 'Wynagrodzenia', 'Ubezpieczenia społeczne i inne świadczenia, w tym:', 'Pozostałe koszty, w tym:']
+                koszty_data = pd.DataFrame({
+                    "Kategoria": koszty_lista,
+                    "Wartość": [get_v(pos, main_period) for pos in koszty_lista]
+                })
 
-                tab1, tab2 , tab3 = st.tabs(["Struktura kosztów operacyjnych", "Struktura przychodów","Struktura kosztów"])
+                op_koszty_lista = ['Amortyzacja', 'Zużycie materiałów i energii', 'Usługi obce', 'Wynagrodzenia']
+                op_koszty_data = pd.DataFrame({
+                    "Koszt": op_koszty_lista,
+                    "Wartość": [get_v(pos, main_period) for pos in op_koszty_lista]
+                })
 
-                # Dane dla wykresów piechart
-                # Dane dla wykresów piechart
-                przychody = ['Przychody netto ze sprzedaży i zrównane z nimi', 'Pozostałe przychody operacyjne, w tym:', 'Przychody finansowe, w tym:']
-                przychody_data = {
-                    "Kategoria": przychody,
-                    "Wartość": [get_value(pos, main_period) for pos in przychody]
-                }
-
-                koszty = ['Koszt wytworzenia produktów na własne potrzeby jednostki', 'Koszty działalności operacyjnej', 'Amortyzacja', 'Zużycie materiałów i energii', 'Usługi obce', 'Wynagrodzenia', 'Ubezpieczenia społeczne i inne świadczenia, w tym:', 'Pozostałe koszty, w tym:']
-                koszty_data = {
-                    "Kategoria": koszty,
-                    "Wartość": [get_value(pos, main_period) for pos in koszty]
-        }
-
-                # Tworzenie wykresów piechart
-                fig_przychody = px.pie(pd.DataFrame(przychody_data), names='Kategoria', values='Wartość')
-                fig_koszty = px.pie(pd.DataFrame(koszty_data), names='Kategoria', values='Wartość')
-
-
-            
                 with tab1:
-                    # Struktura kosztów operacyjnych - udział procentowy
-                    total = sum(data_koszty["Wartość"])
-                    fig_pie1 = px.pie(
-                        data_koszty,
-                        names="Koszt",
-                        values="Wartość",
-                        hole=0.3
-                    )
-                    fig_pie1.update_layout( width=500, height=400,legend=dict(x=0,y=1.1,orientation="v"))
+                    fig_pie1 = px.pie(op_koszty_data, names="Koszt", values="Wartość", hole=0.3, title="Podział kosztów operacyjnych")
+                    fig_pie1.update_layout(height=450, legend=dict(orientation="h", y=-0.1))
                     st.plotly_chart(fig_pie1, use_container_width=True)
 
                 with tab2:
-                    # Wyświetlanie wykresów piechart
-                    fig_przychody.update_layout( width=500, height=400,legend=dict(x=0,y=1.1,orientation="v"))
-                    st.plotly_chart(fig_przychody)
+                    fig_przychody = px.pie(przychody_data, names='Kategoria', values='Wartość', hole=0.3, title="Skąd pochodzą przychody")
+                    fig_przychody.update_layout(height=450, legend=dict(orientation="h", y=-0.1))
+                    st.plotly_chart(fig_przychody, use_container_width=True)
 
                 with tab3:
-                    fig_koszty.update_layout( width=500, height=400,legend=dict(x=0,y=1.1,orientation="v"))
-                    st.plotly_chart(fig_koszty)
-            # Wiele okresów
-                if st.session_state.liczba_okresow_rzis > 1:
-                    st.subheader("📈 Wykresy czasowe i przekrojowe")
+                    fig_koszty = px.pie(koszty_data, names='Kategoria', values='Wartość', hole=0.3, title="Pełna struktura kosztów")
+                    fig_koszty.update_layout(height=450, legend=dict(orientation="h", y=-0.1))
+                    st.plotly_chart(fig_koszty, use_container_width=True)
 
-                    # Wykres zmian przychodów i zysków
+                # ---------------------------------------------------------
+                # 5. WYKRESY CZASOWE (TRENDY)
+                # ---------------------------------------------------------
+                if st.session_state.liczba_okresow_rzis > 1:
+                    st.write("---")
+                    st.subheader("📈 Wykresy czasowe")
+
                     df_plot = pd.DataFrame({
-                        "Okres": periods,
-                        "Przychody": [get_value(positions["przychody"], p) for p in periods],
-                        "Zysk netto": [get_value(positions["zysk_netto"], p) for p in periods],
-                        "Zysk sprzedaż": [get_value(positions["zysk_sprzedaz"], p) for p in periods]
+                        "Okres": [friendly_names[p] for p in periods],
+                        "Przychody": [get_v(positions["przychody"], p) for p in periods],
+                        "Zysk netto": [get_v(positions["zysk_netto"], p) for p in periods],
+                        "Zysk sprzedaż": [get_v(positions["zysk_sprzedaz"], p) for p in periods]
                     })
 
-                    tabs = st.tabs(["📉 Przychody i zyski", "📊 Struktura kosztów", "🧮 Wskaźniki"])
+                    t_trend1, t_trend2 = st.tabs(["📉 Przychody i zyski", "🧮 Wskaźniki rentowności"])
 
-                    with tabs[0]:
-                        fig = go.Figure()
-                        fig.add_trace(go.Scatter(x=df_plot["Okres"], y=df_plot["Przychody"], mode='lines+markers', name='Przychody'))
-                        fig.add_trace(go.Scatter(x=df_plot["Okres"], y=df_plot["Zysk netto"], mode='lines+markers', name='Zysk netto'))
-                        fig.add_trace(go.Scatter(x=df_plot["Okres"], y=df_plot["Zysk sprzedaż"], mode='lines+markers', name='Zysk ze sprzedaży'))
-                        fig.update_layout(title="Zmiany przychodów i zysków w czasie")
-                        fig.update_xaxes(autorange='reversed')
-                        st.plotly_chart(fig, use_container_width=True)
+                    with t_trend1:
+                        fig_trend = go.Figure()
+                        fig_trend.add_trace(go.Scatter(x=df_plot["Okres"], y=df_plot["Przychody"], mode='lines+markers', name='Przychody'))
+                        fig_trend.add_trace(go.Scatter(x=df_plot["Okres"], y=df_plot["Zysk netto"], mode='lines+markers', name='Zysk netto'))
+                        fig_trend.add_trace(go.Scatter(x=df_plot["Okres"], y=df_plot["Zysk sprzedaż"], mode='lines+markers', name='Zysk ze sprzedaży'))
+                        fig_trend.update_layout(title="Trendy wyników finansowych", height=450)
+                        fig_trend.update_xaxes(autorange='reversed')
+                        st.plotly_chart(fig_trend, use_container_width=True)
 
-                    with tabs[1]:
-                        # Koszty operacyjne w czasie
-                        koszty_kategorie = ['Amortyzacja', 'Zużycie materiałów i energii', 'Usługi obce', 'Wynagrodzenia']
-                        koszt_df = pd.DataFrame({ "Okres": periods })
-                        for koszt in koszty_kategorie:
-                            koszt_df[koszt] = [get_value(koszt, p) for p in periods]
-
-                        fig2 = px.area(koszt_df, x="Okres", y=koszty_kategorie, title="Struktura kosztów operacyjnych w czasie")
-                        fig2.update_xaxes(autorange='reversed')
-                        st.plotly_chart(fig2, use_container_width=True)
-
-                    with tabs[2]:
-                        # Wskaźniki w czasie
-                        df_ratio = pd.DataFrame({"Okres": periods})
-                        df_ratio["Rentowność netto (%)"] = [
-                            (get_value(positions["zysk_netto"], p) / get_value(positions["przychody"], p)) * 100
+                    with t_trend2:
+                        df_ratio_ts = pd.DataFrame({"Okres": [friendly_names[p] for p in periods]})
+                        df_ratio_ts["Rentowność netto (%)"] = [
+                            (get_v(positions["zysk_netto"], p) / get_v(positions["przychody"], p)) * 100 if get_v(positions["przychody"], p) != 0 else 0
                             for p in periods
                         ]
-                        df_ratio["Rentowność sprzedaży (%)"] = [
-                            (get_value(positions["zysk_sprzedaz"], p) / get_value(positions["przychody"], p)) * 100
-                            for p in periods
-                        ]
-                        df_ratio["Koszty/Przychody (%)"] = [
-                            (get_value(positions["koszty_operacyjne"], p) / get_value(positions["przychody"], p)) * 100
-                            for p in periods
-                        ]
+                        fig_rat = px.line(df_ratio_ts, x="Okres", y="Rentowność netto (%)", title="Zmiana rentowności netto w czasie", markers=True)
+                        fig_rat.update_xaxes(autorange='reversed')
+                        st.plotly_chart(fig_rat, use_container_width=True)
 
-                        fig3 = px.line(df_ratio, x="Okres", y=["Rentowność netto (%)", "Rentowność sprzedaży (%)", "Koszty/Przychody (%)"],
-                                    title="Wskaźniki finansowe w czasie")
-                        fig3.update_xaxes(autorange='reversed')
-                        st.plotly_chart(fig3, use_container_width=True)
-
-
-                                    # --- Budowanie JSON dla Małego Porównawczego ---
-
-                    # 1) Wyciągnięcie wartości z get_value dla głównego okresu
-                    main = str(main_period)
-                    vals = {key: get_value(name, main_period) or 0
-                            for key, name in positions.items()}
-
-                    # 2) Metryki (wskaźniki)
-                    przychody = vals["przychody"]
-                    koszty_op  = vals["koszty_operacyjne"]
-                    zysk_sprz  = vals["zysk_sprzedaz"]
-                    zysk_net   = vals["zysk_netto"]
-
-                    metrics = {
-                        "rentowność_netto_%":   (zysk_net   / przychody * 100) if przychody else None,
-                        "rentowność_sprzedaży_%": (zysk_sprz  / przychody * 100) if przychody else None,
-                        "udział_kosztów_op_w_przychodach_%": (koszty_op / przychody * 100) if przychody else None
-                    }
-
-                    # 3) Surowe dane do wykresów
-
-                    # 3.1 Bar poziomy (tak jak fig_bar)
-                    bar = {
-                        "labels": [
-                            "Przychody netto ze sprzedaży",
-                            "Koszty działalności operacyjnej",
-                            "Zysk ze sprzedaży",
-                            "Podatek dochodowy",
-                            "Zysk netto"
-                        ],
-                        "values": [
-                            przychody,
-                            koszty_op,
-                            zysk_sprz,
-                            get_value("Podatek dochodowy", main_period) or 0,
-                            zysk_net
-                        ]
-                    }
-
-                    # 3.2 Pie – koszty operacyjne (tab1)
-                    cost_items = ["amortyzacja", "materialy_energia", "uslugi_obce", "wynagrodzenia"]
-                    donut_cost_op = {
-                        "labels": [positions[k] for k in cost_items],
-                        "values": [vals[k] for k in cost_items]
-                    }
-
-                    # 3.3 Pie – przychody i pełne koszty operacyjne (tab2, tab3)
-                    donut_revenues = {
-                        "labels": [
-                            "Przychody netto ze sprzedaży",
-                            "Pozostałe przychody operacyjne",
-                            "Przychody finansowe"
-                        ],
-                        "values": [
-                            vals["przychody"],
-                            get_value(positions["przychody"], main_period) or 0,  # ew. inny klucz
-                            get_value(positions.get("wynagrodzenia"), main_period) or 0
-                        ]
-                    }
-                    donut_all_costs = {
-                        "labels": koszty_data["Kategoria"],
-                        "values": koszty_data["Wartość"]
-                    }
-
-                    # 4) Serie czasowe, jeśli jest >1 okres
-                    timeseries = {}
-                    if st.session_state.liczba_okresow_rzis > 1:
-                        ts = {"Okres": [str(p) for p in periods]}
-                        ts["Przychody"] = [get_value(positions["przychody"], p) for p in periods]
-                        ts["Zysk netto"]     = [get_value(positions["zysk_netto"], p) for p in periods]
-                        ts["Zysk ze sprzedaży"] = [get_value(positions["zysk_sprzedaz"], p) for p in periods]
-                        # Dodajemy wskaźniki w czasie:
-                        ts["Rentowność netto (%)"] = [
-                            (get_value(positions["zysk_netto"], p)
-                            / get_value(positions["przychody"], p) * 100
-                            if get_value(positions["przychody"], p) else None)
-                            for p in periods
-                        ]
-                        ts["Rentowność ze sprzedaży (%)"] = [
-                            (get_value(positions["zysk_sprzedaz"], p)
-                            / get_value(positions["przychody"], p) * 100
-                            if get_value(positions["przychody"], p) else None)
-                            for p in periods
-                        ]
-                        ts["Koszty/Przychody (%)"] = [
-                            (get_value(positions["koszty_operacyjne"], p)
-                            / get_value(positions["przychody"], p) * 100
-                            if get_value(positions["przychody"], p) else None)
-                            for p in periods
-                        ]
-                        timeseries = {
-                            "periods": ts["Okres"],
-                            "series": {
-                                "Przychody": ts["Przychody"],
-                                "Zysk netto": ts["Zysk netto"],
-                                "Zysk sprzedaży": ts["Zysk ze sprzedaży"],
-                                "Rentowność netto (%)": ts["Rentowność netto (%)"],
-                                "Rentowność sprzedaży (%)": ts["Rentowność ze sprzedaży (%)"],
-                                "Koszty/Przychody (%)": ts["Koszty/Przychody (%)"]
-                            }
-                        }
-
-                    # 5) Złożenie finalnego context i zapis
-                    context = {
-                        "okres": main,
-                        "wskaźniki": metrics,
-                        "wykresy": {
-                            "bar_poziomy": bar,
-                            "donut_koszty_operacyjne": donut_cost_op,
-                            "donut_przychody": donut_revenues,
-                            "donut_koszty_pelne": donut_all_costs,
-                            **({"timeseries": timeseries} if timeseries else {})
-                        }
-                    }
-
+                st.subheader("Szybkie Porady Dyrektora Finansowego")
+                if curr_m:
+                    # 1. Rentowność sprzedaży
+                    if curr_m['sale_rel'] < 7:
+                        st.info(f"Rentowność sprzedaży ({curr_m['sale_rel']:.2f}%) jest poniżej bezpiecznego poziomu. Powinniśmy dążyć do min. 10-12% w naszej branży.")
                     
-                    st.session_state.json_rw = json.loads(json.dumps(context))
+                    # 2. Udział kosztów operacyjnych
+                    if curr_m['op_cost_share'] > 90:
+                        st.error(f"Koszty operacyjne stanowią {curr_m['op_cost_share']:.2f}% przychodów. To pozostawia tylko minimalny margines na zysk. Każdy spadek sprzedaży oznacza stratę.")
+                    
+                    # 3. Amortyzacja (Inwestycje)
+                    amo = get_v(positions["amortyzacja"], main_period)
+                    if amo == 0:
+                        st.warning("Brak amortyzacji w kosztach. Czy firma inwestuje w ogóle w majątek trwały? Brak inwestycji to ryzyko technologiczne w przyszłości.")
+                    
+                    # 4. Usługi obce
+                    usl = get_v(positions["uslugi_obce"], main_period)
+                    if usl > get_v(positions["wynagrodzenia"], main_period):
+                        st.info("Koszty usług obcych są wyższe niż wynagrodzenia. Firma opiera się na outsourcingu. To dobre dla elastyczności, ale zazwyczaj droższe w długim terminie.")
+
+                    # 5. Materiały i energia
+                    mat = get_v(positions["materialy_energia"], main_period)
+                    if mat > get_v(positions["przychody"], main_period) * 0.5:
+                        st.info("Zużycie materiałów i energii to połowa Twoich przychodów. Jesteś bardzo wrażliwy na ceny surowców. Rozważ kontrakty terminowe na energię.")
+
+                # ---------------------------------------------------------
+                # 6. JSON DUMPS (KONTEKST DLA AI)
+                # ---------------------------------------------------------
+                raw_vals = {key: get_v(name, main_period) for key, name in positions.items()}
+
+                context = {
+                    "okres_analizy": chosen_friendly,
+                    "wskaźniki": {
+                        "rentowność_netto_%": round(curr_m["net_rel"], 2) if curr_m else None,
+                        "rentowność_sprzedaży_%": round(curr_m["sale_rel"], 2) if curr_m else None,
+                        "udział_kosztów_op_%": round(curr_m["op_cost_share"], 2) if curr_m else None
+                    },
+                    "surowe_wartosci": raw_vals,
+                    "delta_vs_poprzedni": {
+                        "rentowność_netto": round(get_d("net_rel"), 2) if get_d("net_rel") is not None else None,
+                        "rentowność_sprzedaży": round(get_d("sale_rel"), 2) if get_d("sale_rel") is not None else None
+                    }
+                }
+
+                st.session_state.json_rw = json.loads(json.dumps(context, ensure_ascii=False, indent=2))
 
 
             if st.session_state.rw_method == "Standardowy Kalkulacyjny":
-                # Definicja pozycji rachunku wyników Standardowy Kalkulacyjny
-                # Definicja pozycji rachunku wyników
-            # Definicja pozycji rachunku wyników
+                # 1. Mapowanie okresów na przyjazne nazwy (Aktualny, Poprzedni, itd.)
+                friendly_names = {}
+                for i, p in enumerate(periods):
+                    if i == 0:
+                        friendly_names[p] = "Aktualny miesiąc"
+                    elif i == 1:
+                        friendly_names[p] = "Poprzedni miesiąc"
+                    else:
+                        friendly_names[p] = f"{i} miesiące wcześniej"
+                
+                inv_friendly = {v: k for k, v in friendly_names.items()}
+
+                # Globalny Selectbox dla wyboru okresu analizy
+                chosen_friendly = st.selectbox(
+                    "Wybierz okres do analizy (Standardowy Kalkulacyjny):", 
+                    options=list(friendly_names.values()), 
+                    index=0,
+                    key="rw_std_kalk_selector"
+                )
+                
+                main_period = inv_friendly[chosen_friendly]
+                
+                # Wyznaczenie okresu poprzedniego do wyliczenia delty
+                idx = periods.index(main_period)
+                prev_period = periods[idx + 1] if idx + 1 < len(periods) else None
+
+                # Definicja pozycji (pozostawiona bez zmian)
                 positions = {
                     'sales_total': 'Przychody netto ze sprzedaży produktów, towarów i materiałów, w tym:',
                     'sales_affiliated': '-  od jednostek powiązanych',
@@ -1059,186 +865,131 @@ if is_logged_in == True and st.experimental_user.get("email_verified") and st.ex
                     'profit_net': 'Zysk (strata) netto (L-M-N)'
                 }
 
-                # Pobranie wartości dla głównego okresu
-                latest = periods[0]
-                vals = {k: get_value(name, latest) for k, name in positions.items()}
+                # Funkcja pobierania wartości
+                def get_v(key, period):
+                    name = positions[key]
+                    val = get_value(name, period)
+                    return float(val) if val is not None else 0.0
 
-                # Układ: kolumny bar + donut tabs
+                # Pobranie wartości dla okresu bieżącego i poprzedniego
+                vals = {k: get_v(k, main_period) for k in positions}
+                vals_p = {k: get_v(k, prev_period) for k in positions} if prev_period else None
+
+                # Obliczenie wskaźników (marż)
+                def calc_margins(v):
+                    rev = v['sales_total'] or 1
+                    return {
+                        'm_brutto': v['gross_profit'] / rev * 100,
+                        'm_sprzedaz': v['op_profit'] / rev * 100,
+                        'm_operacyjna': v['operating_profit'] / rev * 100,
+                        'm_netto': v['profit_net'] / rev * 100,
+                        'u_cogs': -v['cogs_total'] / rev * 100,
+                        'tax_rate': v['tax'] / v['gross_profit'] * 100 if v['gross_profit'] else 0
+                    }
+
+                m_curr = calc_margins(vals)
+                m_prev = calc_margins(vals_p) if vals_p else None
+
+                def get_d(key):
+                    if m_curr and m_prev:
+                        diff = m_curr[key] - m_prev[key]
+                        return diff if abs(diff) > 1e-6 else None
+                    return None
+
+                # --- WIZUALIZACJE GÓRNE ---
                 c1, c2 = st.columns([3, 4])
 
                 with c1:
                     data_bar = pd.DataFrame({
                         'Pozycja': ['Przychody', 'Koszt własny', 'Zysk brutto', 'Koszty sprzedaży', 'Koszty zarządu', 'Zysk oper.'],
-                        'Wartość': [
-                            vals['sales_total'], vals['cogs_total'], vals['gross_profit'],
-                            vals['selling'], vals['admin'], vals['op_profit']
-                        ]
-                    })
-                    # Sortowanie danych
-                    data_bar = data_bar.sort_values(by='Wartość', ascending=True)
-                    fig_hbar = px.bar(data_bar, x='Wartość', y='Pozycja', orientation='h',
-                                    title=f"Struktura RZiS za ostatni okres")
-                    fig_hbar.update_layout(xaxis_title='Kwota', margin=dict(l=100))
+                        'Wartość': [vals['sales_total'], vals['cogs_total'], vals['gross_profit'], vals['selling'], vals['admin'], vals['op_profit']]
+                    }).sort_values(by='Wartość', ascending=True)
+                    
+                    fig_hbar = px.bar(data_bar, x='Wartość', y='Pozycja', orientation='h', title=f"Struktura RZiS: {chosen_friendly}")
                     st.plotly_chart(fig_hbar, use_container_width=True)
 
                 with c2:
                     tab1, tab2, tab3 = st.tabs(['Przychody', 'Koszt własny', 'Przychody finansowe'])
-                    df1 = pd.DataFrame({
-                        'Segment': ['Produkty', 'Towary i materiały', 'Od powiązanych'],
-                        'Wartość': [vals['sales_products'], vals['sales_goods'], vals['sales_affiliated']]
-                    })
-                    df2 = pd.DataFrame({
-                        'Składnik': ['Produkcja', 'Towary i materiały', 'Od powiązanych'],
-                        'Wartość': [vals['cogs_prod'], vals['cogs_goods'], vals['cogs_affiliated']]
-                    })
-                    df3 = pd.DataFrame({
-                        'Źródło': ['Dywidendy', 'Odsetki', 'Zyski ze zbycia', 'Aktualizacja FV'],
-                        'Wartość': [vals['dividends_total'], vals['interest_rev'], vals['gain_fin_total'], vals['fv_fin_rev']]
-                    })
-                    for tab, df_seg, title in [(tab1, df1, 'Segmenty przychodów'), (tab2, df2, 'Składniki kosztu własnego'), (tab3, df3, 'Źródła przychodów finansowych')]:
-                        with tab:
-                            fig = px.pie(df_seg, names=df_seg.columns[0], values='Wartość', hole=0.4, title=title)
-                            st.plotly_chart(fig, use_container_width=True)
+                    with tab1:
+                        st.plotly_chart(px.pie(names=['Produkty', 'Towary i materiały', 'Od powiązanych'], 
+                                            values=[vals['sales_products'], vals['sales_goods'], vals['sales_affiliated']], hole=0.4, title='Segmenty przychodów'))
+                    with tab2:
+                        st.plotly_chart(px.pie(names=['Produkcja', 'Towary i materiały', 'Od powiązanych'], 
+                                            values=[vals['cogs_prod'], vals['cogs_goods'], vals['cogs_affiliated']], hole=0.4, title='Składniki kosztu własnego'))
+                    with tab3:
+                        st.plotly_chart(px.pie(names=['Dywidendy', 'Odsetki', 'Zyski ze zbycia', 'Aktualizacja FV'], 
+                                            values=[vals['dividends_total'], vals['interest_rev'], vals['gain_fin_total'], vals['fv_fin_rev']], hole=0.4, title='Źródła przychodów finansowych'))
 
-                    # Wskaźniki finansowe
-                st.markdown(f"### Wskaźniki finansowe za ostatni okres")
-                rev = vals['sales_total'] or 1
+                # --- WSKAŹNIKI Z DELTAMI ---
+                st.markdown(f"### Wskaźniki finansowe: {chosen_friendly}")
+                t_marze, t_pozostale = st.tabs(["Marże", "Pozostałe wskaźniki"])
 
-                # Marże
-                margines = {
-                    'Marża brutto (%)': vals['gross_profit'] / rev * 100,
-                    'Marża zysku ze sprzedaży (%)': vals['op_profit'] / rev * 100,
-                    'Marża operacyjna (%)': vals['operating_profit'] / rev * 100,
-                    'Marża netto (%)': vals['profit_net'] / rev * 100
-                }
-                # Udział kosztu własnego
-                margines['Udział kosztu własnego w przychodach (%)'] = -vals['cogs_total'] / rev * 100
-                # Efektywna stopa podatkowa
-                margines['Efektywna stopa podatkowa (%)'] = vals['tax'] / vals['gross_profit'] * 100 if vals['gross_profit'] else None
-
-                # Struktura tabów
-                tabs = st.tabs([
-                    "Marże",
-                    "Pozostałe wskaźniki"
-                ])
-
-                # Marże
-                with tabs[0]:
+                with t_marze:
                     cols = st.columns(4)
-                    for i, (nazwa, wartosc) in enumerate(margines.items()):
-                        if nazwa.startswith("Marża"):
-                            cols[i].metric(nazwa, f"{wartosc:.2f}%")
+                    m_list = [("Marża brutto", 'm_brutto'), ("Marża sprzedaży", 'm_sprzedaz'), ("Marża operacyjna", 'm_operacyjna'), ("Marża netto", 'm_netto')]
+                    for i, (label, key) in enumerate(m_list):
+                        d = get_d(key)
+                        cols[i].metric(label, f"{m_curr[key]:.2f}%", delta=f"{d:.2f}%" if d is not None else None)
 
-                # Pozostałe wskaźniki
-                with tabs[1]:
-                    pozostale = [nazwa for nazwa in margines.keys() if not nazwa.startswith("Marża")]
-                    cols = st.columns(len(pozostale))
-                    for i, nazwa in enumerate(pozostale):
-                        cols[i].metric(nazwa, f"{margines[nazwa]:.2f}%")
-                # Analiza w czasie
+                with t_pozostale:
+                    cols = st.columns(2)
+                    d_cogs = get_d('u_cogs')
+                    # Inverse dla COGS (wzrost udziału kosztów to zjawisko negatywne)
+                    cols[0].metric("Udział kosztu własnego", f"{m_curr['u_cogs']:.2f}%", delta=f"{d_cogs:.2f}%" if d_cogs is not None else None, delta_color="inverse")
+                    d_tax = get_d('tax_rate')
+                    cols[1].metric("Efektywna stopa podatkowa", f"{m_curr['tax_rate']:.2f}%", delta=f"{d_tax:.2f}%" if d_tax is not None else None)
+
+                # --- ANALIZA W CZASIE (TRENDY) ---
                 if liczba_okresow_rzis > 1:
                     st.markdown("---")
-                    st.markdown("## Analiza w czasie")
+                    st.markdown("## Analiza trendów")
                     df_time = pd.DataFrame({
-                        'Okres': periods,
-                        'Przychody': [get_value(positions['sales_total'], p) for p in periods],
-                        'Zysk operacyjny': [get_value(positions['operating_profit'], p) for p in periods],
-                        'Zysk netto': [get_value(positions['profit_net'], p) for p in periods]
+                        'Okres': [friendly_names[p] for p in periods],
+                        'Przychody': [get_v('sales_total', p) for p in periods],
+                        'Zysk operacyjny': [get_v('operating_profit', p) for p in periods],
+                        'Zysk netto': [get_v('profit_net', p) for p in periods]
                     })
-                    fig_time = px.line(df_time, x='Okres', y=['Przychody','Zysk operacyjny','Zysk netto'], title='Wartości RZiS w czasie')
+                    
+                    fig_time = px.line(df_time, x='Okres', y=['Przychody', 'Zysk operacyjny', 'Zysk netto'], title='Wartości RZiS w czasie')
                     fig_time.update_xaxes(autorange='reversed')
                     st.plotly_chart(fig_time, use_container_width=True)
-                    df_time['Marża operacyjna (%)'] = df_time['Zysk operacyjny']/df_time['Przychody']*100
-                    df_time['Marża netto (%)'] = df_time['Zysk netto']/df_time['Przychody']*100
-                    fig_margin = px.line(df_time, x='Okres', y=['Marża operacyjna (%)','Marża netto (%)'], title='Marże w czasie')
+                    
+                    df_time['Marża operacyjna (%)'] = df_time['Zysk operacyjny'] / df_time['Przychody'].replace({0:1}) * 100
+                    df_time['Marża netto (%)'] = df_time['Zysk netto'] / df_time['Przychody'].replace({0:1}) * 100
+                    fig_margin = px.line(df_time, x='Okres', y=['Marża operacyjna (%)','Marża netto (%)'], title='Trendy rentowności')
                     fig_margin.update_xaxes(autorange='reversed')
                     st.plotly_chart(fig_margin, use_container_width=True)
-                else:
-                    st.info(f"Dane tylko za jeden okres: {latest}")
-                # --- 2) METRYKI ZA OKRES latest
+
+                st.subheader("Szybkie Porady Dyrektora Finansowego")
+                # 1. Udział kosztu własnego (COGS)
+                if m_curr['u_cogs'] > 75:
+                    st.info(f"Koszt własny sprzedaży (COGS) to aż {m_curr['u_cogs']:.2f}% przychodów. Masz bardzo niską marżę na samym produkcie. Trzeba renegocjować ceny z dostawcami.")
                 
-                metrics = {
-                    "marża_brutto_%":               (vals['gross_profit']     / rev) * 100 if vals['gross_profit'] is not None else None,
-                    "marża_zysku_ze_sprzedaży_%":   (vals['op_profit']        / rev) * 100 if vals['op_profit'] is not None else None,
-                    "marża_operacyjna_%":           (vals['operating_profit'] / rev) * 100 if vals['operating_profit'] is not None else None,
-                    "marża_netto_%":                (vals['profit_net']       / rev) * 100 if vals['profit_net'] is not None else None,
-                    "udział_kosztu_własnego_%":     (-vals['cogs_total']      / rev) * 100 if vals['cogs_total'] is not None else None,
-                    "efektywna_stopa_podatkowa_%":  (vals['tax']              / vals['gross_profit']) * 100 if vals['gross_profit'] else None
-                }
+                # 2. Marża operacyjna
+                if m_curr['m_operacyjna'] < 8:
+                    st.info(f"Twoja marża operacyjna ({m_curr['m_operacyjna']:.2f}%) jest niska. Koszty sprzedaży i zarządu zbytnio obciążają wynik po marży brutto.")
+                
+                # 3. Segmenty przychodów
+                if vals['sales_products'] < vals['sales_goods'] * 0.5:
+                    st.info("Firma staje się bardziej handlową (towary) niż produkcyjną (produkty). Pamiętaj, że na handlu marże są zazwyczaj niższe.")
+                
+                # 4. Koszty Finansowe
+                if vals['fin_cost'] > vals['op_profit'] * 0.3 and vals['op_profit'] > 0:
+                    st.warning("Koszty finansowe (odsetki) zjadają 30% zysku ze sprzedaży. Jesteśmy mocno zlewarowani – trzeba poszukać tańszego finansowania.")
 
-                # --- 3) SUROWE DANE DO WYKRESÓW ---
+                # 5. Przychody finansowe
+                if vals['fin_rev'] > vals['sales_total'] * 0.1:
+                    st.info("Znaczna część wyniku pochodzi z operacji finansowych, a nie ze sprzedaży. To zysk 'nieoperacyjny', który może się nie powtórzyć w przyszłym roku.")
 
-                charts = {}
-
-                # 3.1 Wykres słupkowy: struktura podstawowa RZiS
-                charts["bar_rzis_podstawowy"] = {
-                    "pozycje":  ["Przychody", "Koszt własny", "Zysk brutto", "Koszty sprzedaży", "Koszty zarządu", "Zysk operacyjny"],
-                    "wartości": [
-                        vals['sales_total'],
-                        vals['cogs_total'],
-                        vals['gross_profit'],
-                        vals['selling'],
-                        vals['admin'],
-                        vals['op_profit']
-                    ]
-                }
-
-                # 3.2 Donuty: Przychody, Koszt własny, Przychody finansowe
-                charts["donut_przychody"] = {
-                    "labels": ["Produkty", "Towary i materiały", "Od jednostek powiązanych"],
-                    "values": [vals['sales_products'], vals['sales_goods'], vals['sales_affiliated']]
-                }
-                charts["donut_koszt_wlasny"] = {
-                    "labels": ["Produkcja", "Towary i materiały", "Od jednostek powiązanych"],
-                    "values": [vals['cogs_prod'], vals['cogs_goods'], vals['cogs_affiliated']]
-                }
-                charts["donut_przychody_finansowe"] = {
-                    "labels": ["Dywidendy", "Odsetki", "Zyski ze zbycia", "Aktualizacja wartości FV"],
-                    "values": [vals['dividends_total'], vals['interest_rev'], vals['gain_fin_total'], vals['fv_fin_rev']]
-                }
-
-                # --- 4) ANALIZA W CZASIE (jeśli więcej niż 1 okres) ---
-                if liczba_okresow_rzis > 1:
-                    # Przygotowanie DataFrame
-                    df_time = pd.DataFrame({
-                        "Okres":            [str(p) for p in periods],
-                        "Przychody":        [float(get_value(positions['sales_total'], p) or 0) for p in periods],
-                        "Zysk_operacyjny":  [float(get_value(positions['operating_profit'], p) or 0) for p in periods],
-                        "Zysk_netto":       [float(get_value(positions['profit_net'], p) or 0) for p in periods]
-                    })
-
-                    # 4.1 serie wartości
-                    charts["line_rzis_wartosci"] = {
-                        "periods": df_time["Okres"].tolist(),
-                        "series": {
-                            "Przychody":       df_time["Przychody"].tolist(),
-                            "Zysk operacyjny": df_time["Zysk_operacyjny"].tolist(),
-                            "Zysk netto":      df_time["Zysk_netto"].tolist()
-                        }
-                    }
-
-                    # 4.2 serie marż
-                    df_time["Marża operacyjna %"] = df_time["Zysk_operacyjny"] / df_time["Przychody"].replace({0:1}) * 100
-                    df_time["Marża netto %"]      = df_time["Zysk_netto"]      / df_time["Przychody"].replace({0:1}) * 100
-                    charts["line_rzis_marze"] = {
-                        "periods": df_time["Okres"].tolist(),
-                        "series": {
-                            "Marża operacyjna %": df_time["Marża operacyjna %"].tolist(),
-                            "Marża netto %":      df_time["Marża netto %"].tolist()
-                        }
-                    }
-                uwagi = ''
-                # --- 5) BUDOWANIE KONTEKSTU I JSON ---
-
+                # --- SERIALIZACJA DO JSON (DLA AI) ---
                 context = {
-                    "okres": latest,
-                    "wskaźniki": metrics,
-                    "wykresy": charts,
-                    "uwagi": uwagi
+                    "okres_analizy": chosen_friendly,
+                    "metoda": "Standardowy Kalkulacyjny",
+                    "wskaźniki": {k: round(v, 2) for k, v in m_curr.items()},
+                    "surowe_wartosci": vals,
+                    "delty_vs_poprzedni": {k: round(get_d(k), 2) for k in m_curr if get_d(k) is not None}
                 }
-
-                json_context = json.dumps(context, ensure_ascii=False, indent=2)
-                st.session_state.json_rw = json_context
+                st.session_state.json_rw = json.loads(json.dumps(context, ensure_ascii=False, indent=2))
     if __name__ == "__main__":
         main()
 elif is_logged_in == True and st.experimental_user.get("email_verified") and st.experimental_user.get("email") not in emails_list:
