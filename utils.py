@@ -6,7 +6,7 @@ from openai import OpenAI
 from collections import Counter
 import os
 from dotenv import load_dotenv
-from langfuse.decorators import observe
+from langfuse import observe
 from langfuse import openai
 
 
