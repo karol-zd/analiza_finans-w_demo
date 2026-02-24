@@ -39,6 +39,7 @@ emails_list = [
     'mpretki@fairpackaging.pl',
     'j.kalus@kancelaria-klb.pl',
     'a.wszolek@kancelaria-klb.pl',
+    'rafal.rakoczy@youngmedia.pl',
 ]
 if is_logged_in == True and st.user.get("email_verified") and st.user.get("email") in emails_list:
 
