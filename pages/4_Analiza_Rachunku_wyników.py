@@ -53,7 +53,7 @@ if is_logged_in == True and st.user.get("email_verified") and st.user.get("email
             
             # Tworzymy listę do selectboxa (np. "2024-12")
             chosen_period_str = st.selectbox(
-                "Wybierz okres do wyświetlenia wskaźników (porównanie z m-c poprzednim):",
+                "Wybierz okres do wyświetlenia wskaźników (porównanie z okresem poprzednim):",
                 options=list(period_options.values()),
                 key="rw_period_selector"
             )
@@ -150,18 +150,28 @@ if is_logged_in == True and st.user.get("email_verified") and st.user.get("email
                     col.metric(label, f"{val:.2f}{'%' if is_pct else ''}", delta=f"{d_val:.2f}{'%' if is_pct else ''}" if d is not None else None)
 
                 show_metric(z1, "Marża sprzedaży", "m_sprzedazy")
+                st.markdown("<font color='purple'>**Optymalna wartość:** >30%</font>", unsafe_allow_html=True)
                 show_metric(z2, "Marża operacyjna", "m_oper")
+                st.markdown("<font color='purple'>**Optymalna wartość:** >20%</font>", unsafe_allow_html=True)
                 show_metric(z3, "Marża brutto", "m_brutto")
+                st.markdown("<font color='purple'>**Optymalna wartość:** >30%</font>", unsafe_allow_html=True)
                 show_metric(z4, "Marża netto", "m_netto")
+                st.markdown("<font color='purple'>**Optymalna wartość:** >12%</font>", unsafe_allow_html=True)
                 show_metric(z5, "Efekt. stopa pod.", "esp")
+                st.markdown("<font color='purple'>**Optymalna wartość:** <19%</font>", unsafe_allow_html=True)
 
             with tab4:
                 m1, m2, m3 = st.columns(3)
                 show_metric(m1, "Udz. mat. i energii", "u_mat")
+                st.markdown("<font color='purple'>**Optymalna wartość:** <35%</font>", unsafe_allow_html=True)
                 show_metric(m1, "Udz. wynagr. i ubezp.", "u_wyn")
+                st.markdown("<font color='purple'>**Optymalna wartość:** <40%</font>", unsafe_allow_html=True)
                 show_metric(m2, "Udz. usług obcych", "u_uslugi")
+                st.markdown("<font color='purple'>**Optymalna wartość:** 10-20%</font>", unsafe_allow_html=True)
                 show_metric(m2, "Pozostałe koszty", "u_pozostale")
+                st.markdown("<font color='purple'>**Optymalna wartość:** 2-5%</font>", unsafe_allow_html=True)
                 show_metric(m3, "Koszty rodzajowe", "u_k_rodz")
+                st.markdown("<font color='purple'>**Optymalna wartość:** 70-85%</font>", unsafe_allow_html=True)
 
             with tab5:
                 d_zadl = get_delta("zadluzenie")
@@ -194,6 +204,42 @@ if is_logged_in == True and st.user.get("email_verified") and st.user.get("email
                 uo = curr_m['u_uslugi']
                 if uo > 0.15:
                     st.info(f"Wysokie koszty usług obcych ({uo*100:.2f}%). Sprawdźmy, czy nie taniej byłoby wykonywać niektóre procesy wewnątrz firmy (insourcing).")
+
+                if curr_m['m_sprzedazy'] < 0.30:
+                    st.warning(f"Marża sprzedaży ({curr_m['m_sprzedazy']*100:.2f}%) poniżej celu 30%. Należy zweryfikować politykę cenową lub bezpośrednie koszty wytworzenia.")
+
+                # 7. Marża Brutto (Optymalna > 30%)
+                if curr_m['m_brutto'] < 0.30:
+                    st.warning(f"Marża brutto ({curr_m['m_brutto']*100:.2f}%) jest niższa niż zakładane 30%. Rentowność po uwzględnieniu całokształtu działalności operacyjnej i finansowej jest zagrożona.")
+
+                # 8. Efektywna Stopa Podatkowa (Optymalna < 19%)
+                if curr_m['esp'] > 0.19:
+                    st.info(f"Efektywna stopa podatkowa ({curr_m['esp']*100:.2f}%) przekracza 19%. Warto skonsultować z działem księgowym możliwość optymalizacji podatkowej lub ulg (np. IP Box, ulga B+R).")
+
+                # 9. Udział Materiałów i Energii (Optymalna < 35%)
+                if curr_m['u_mat'] > 0.35:
+                    st.error(f"Zużycie materiałów i energii ({curr_m['u_mat']*100:.2f}%) przekracza normę 35%. Ryzyko marnotrawstwa lub wzrostu cen u dostawców.")
+
+                # 10. Udział Wynagrodzeń (Norma rozszerzona < 40% wg HTML)
+                if curr_m['u_wyn'] > 0.40:
+                    st.warning(f"Udział wynagrodzeń przekroczył górną granicę 40%. Koszty personelu są zbyt wysokie w relacji do generowanych przychodów.")
+
+                # 11. Udział Usług Obcych (Norma 10-20%)
+                if curr_m['u_uslugi'] < 0.10:
+                    st.info(f"Niski udział usług obcych ({curr_m['u_uslugi']*100:.2f}%). Być może zbyt wiele procesów robimy wewnątrz, co zwiększa koszty stałe?")
+                elif curr_m['u_uslugi'] > 0.20:
+                    st.warning(f"Udział usług obcych przekracza 20%. Uzależnienie od podwykonawców może obniżać ogólną rentowność.")
+
+                # 12. Pozostałe Koszty Rodzajowe (Norma 2-5%)
+                if curr_m['u_pozostale'] > 0.05:
+                    st.info(f"Pozostałe koszty rodzajowe ({curr_m['u_pozostale']*100:.2f}%) przekraczają 5%. Wymagana szczegółowa analityka konta 'Pozostałe'.")
+
+                # 13. Łączne Koszty Rodzajowe (Norma 70-85%)
+                if curr_m['u_k_rodz'] > 0.85:
+                    st.error(f"Koszty rodzajowe pochłaniają ponad 85% przychodów. Firma działa na bardzo niskim marginesie bezpieczeństwa.")
+                elif curr_m['u_k_rodz'] < 0.70:
+                    st.success(f"Bardzo niska baza kosztowa ({curr_m['u_k_rodz']*100:.2f}%). Doskonała sytuacja do agresywnego skalowania sprzedaży.")
+
 
             # --- 6. JSON Dumps (Aktualizacja kontekstu) ---
             context = {

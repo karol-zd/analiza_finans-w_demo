@@ -110,7 +110,7 @@ if is_logged_in == True and st.user.get("email_verified") and st.user.get("email
                     title='Suma Aktywów i Pasywów na przestrzeni czasu',
                     text=filtered_df['Value'].apply(lambda x: f"{x:.2f}" if x >=0 else f"-{abs(x):.2f}")
                 )
-                fig.update_layout(yaxis_title='Wartość', xaxis_title='Miesiąc', legend_title='a/p')
+                fig.update_layout(yaxis_title='Wartość', xaxis_title='Okres', legend_title='a/p')
                 st.plotly_chart(fig)
 
             # Additional tabs
@@ -142,7 +142,7 @@ if is_logged_in == True and st.user.get("email_verified") and st.user.get("email
                     color='a/p',
                     text=kapital_filtered_df['Value'].apply(lambda x: f"{x:.2f}" if x>=0 else f"-{abs(x):.2f}")
                 )
-                fig_1.update_layout(yaxis_title='Wartość', xaxis_title='Miesiąc',showlegend=False)
+                fig_1.update_layout(yaxis_title='Wartość', xaxis_title='Okres',showlegend=False)
                 fig_1.update_traces(
                     marker_color=kapital_filtered_df['Is_Negative'].map({True: 'red', False: '#89CFF0'}),
                     textposition='outside'
@@ -172,7 +172,7 @@ if is_logged_in == True and st.user.get("email_verified") and st.user.get("email
                         line_shape='linear',
                         color_discrete_sequence=['darkgreen']
                     )
-                    fig.update_layout(yaxis_title='Wskaźnik Płynności', xaxis_title='Miesiąc')
+                    fig.update_layout(yaxis_title='Wskaźnik Płynności', xaxis_title='Okres')
                     st.plotly_chart(fig)
                 else:
                     st.info("Brak danych o Aktywach Obrotowych lub Zobowiązaniach krótkoterminowych.")
@@ -189,13 +189,13 @@ if is_logged_in == True and st.user.get("email_verified") and st.user.get("email
                     line_shape='linear',
                     color_discrete_sequence=['darkgreen']
                 )
-                fig.update_layout(yaxis_tickformat='%')
+                fig.update_layout(yaxis_tickformat='%',xaxis_title='Okres')
                 st.plotly_chart(fig)
 
             # --------------------- Tab 4: Wskaźniki zyskowności
             # --------------------- Tab 4: Wskaźniki zyskowności
             with tab4:
-                chosen_month_2 = st.selectbox("Wybierz miesiąc - zyskowność", sorted(df0["miesiąc"].unique()))
+                chosen_month_2 = st.selectbox("Wybierz okres - zyskowność", sorted(df0["miesiąc"].unique()))
                 
                 # --- FUNKCJA OBLICZENIOWA ---
                 def calculate_profitability_ratios(df):
@@ -265,7 +265,7 @@ if is_logged_in == True and st.user.get("email_verified") and st.user.get("email
             # --------------------- Tab 5: Wskaźniki zadłużenia
             # --------------------- Tab 5: Wskaźniki zadłużenia
             with tab5:
-                chosen_month_1 = st.selectbox("Wybierz miesiąc - zadłużenie", sorted(df0["miesiąc"].unique()))
+                chosen_month_1 = st.selectbox("Wybierz okres - zadłużenie", sorted(df0["miesiąc"].unique()))
                 
                 # --- FUNKCJA OBLICZENIOWA ---
                 def calculate_debt_ratios(df):
@@ -350,7 +350,7 @@ if is_logged_in == True and st.user.get("email_verified") and st.user.get("email
                     st.warning("Brak danych do obliczenia wskaźników zadłużenia.")
             # --------------------- Tab 6: Wskaźniki płynności
             with tab6:
-                chosen_month = st.selectbox("Wybierz miesiąc - płynność", sorted(df0["miesiąc"].unique()))
+                chosen_month = st.selectbox("Wybierz okres - płynność", sorted(df0["miesiąc"].unique()))
                 
                 # --- DANE DLA OBECNEGO MIESIĄCA ---
                 wskaznik_df = df0[df0["miesiąc"] == chosen_month].copy()
@@ -429,7 +429,7 @@ if is_logged_in == True and st.user.get("email_verified") and st.user.get("email
 
             # --------------------- Tab 8: Struktura pozycji
             with tab7:
-                month_donut = st.selectbox("Struktura aktywów obrotowych (miesiąc)", df0["time"].unique())
+                month_donut = st.selectbox("Struktura aktywów obrotowych (okres)", df0["time"].unique())
                 donut_df = df0[df0["time"] == month_donut].copy()
                 struktura_filtered_df = donut_df[
                     (donut_df['a/p'] == 'Aktywa') &
@@ -460,7 +460,7 @@ if is_logged_in == True and st.user.get("email_verified") and st.user.get("email
                     )
                     st.plotly_chart(donut_fig)
                 else:
-                    st.warning("Brak danych do wyświetlenia dla wybranego miesiąca.")
+                    st.warning("Brak danych do wyświetlenia dla wybranego okresu.")
 
             # 1) Obliczone wskaźniki (dla najnowszego okresu), klucze po polsku:
             # --- 1) METRYKI ZAKŁADKI TAB2 (Kapitał własny) i TAB3 (Płynność) oraz Tab1 średnie ROE/ROA
@@ -586,7 +586,7 @@ if is_logged_in == True and st.user.get("email_verified") and st.user.get("email
                 st.info(f"Wskaznik płynności bieżącej: ({cr:.2f}) Zagrożenie utratą wypłacalności. Musimy wydłużyć terminy płatności u dostawców (zobowiązania) i jednocześnie przyspieszyć spływ należności od klientów. Rozważ faktoring.")
             
             fin = metrics["wskaźnik_finansowania_aktywow_trw_kap_własnym"]
-            if fin < 1.0:
+            if fin < 1.0 and AK_TRW !=0 :
                 st.info(f"Wskaźnik finansowania aktywów trwałych kapitałem własnym: ({fin:.2f}) Złamanie złotej zasady bilansowej. Finansujemy długoterminowe maszyny/budynki krótkoterminowymi kredytami. Należy zrefinansować dług krótkoterminowy na kredyt inwestycyjny (long-term).")
             
             zwr_k=metrics["stopa_zwrotu_z_kapitału_ostatni_miesiąc"]
@@ -600,6 +600,37 @@ if is_logged_in == True and st.user.get("email_verified") and st.user.get("email
             if debt > 0.7:
                 st.info(f"Stopa zadłużenia: {debt:.2f} Przeciążenie długiem. Ryzyko utraty kontroli nad firmą na rzecz wierzycieli. Priorytetem jest zatrzymanie zysków w firmie (brak dywidendy) lub dokapitalizowanie przez udziałowców.")
 
+            # 6. ROA - Stopa zwrotu z aktywów (Optymalna: 5% - 10%)
+            roa_val = metrics["stopa_zwrotu_ze_aktywow_ostatni_miesiąc"]
+            if roa_val is not None and roa_val < 0.05:
+                st.warning(f"Niska rentowność aktywów ROA ({roa_val*100:.2f}%). Majątek firmy generuje zbyt mało zysku. Należy sprawdzić, czy nie posiadamy zbędnych środków trwałych lub nieefektywnych zapasów.")
+
+            # 7. Płynność podwyższona / gotówkowa (Optymalna: > 0,5)
+            cash_ratio = metrics["płynność_podwyższona_ostatni_miesiąc"]
+            if cash_ratio is not None and cash_ratio < 0.5:
+                st.info(f"Wskaźnik podwyższonej płynności ({cash_ratio:.2f}) jest poniżej 0.5. Mamy zbyt mało 'żywej gotówki' i inwestycji krótkoterminowych. Ryzyko problemów z natychmiastową spłatą nagłych zobowiązań.")
+
+            # 8. Wskaźnik pokrycia zobowiązań należnościami (Optymalna: 1,0 - 1,5)
+            cov_ratio = metrics["wskaźnik_pokrycia_zobowiązań_należnościami"]
+            if cov_ratio is not None:
+                if cov_ratio < 1.0:
+                    st.warning(f"Wskaźnik pokrycia ({cov_ratio:.2f}) poniżej 1.0. To nasi dostawcy kredytują nas bardziej niż my naszych klientów. Może to pogorszyć relacje z kontrahentami.")
+                elif cov_ratio > 1.5:
+                    st.info(f"Wskaźnik pokrycia ({cov_ratio:.2f}) powyżej 1.5. Zbyt optymistycznie kredytujemy klientów, co mrozi nasz kapitał w ich fakturach.")
+
+            # 9. Udział zobowiązań krótkoterminowych w pasywach (Optymalna: 20% - 40%)
+            ukr_val = metrics["udział_zobowiązań_krótkoterminowych_w_pasywach"]
+            if ukr_val is not None and ukr_val > 0.40:
+                st.error(f"Nadmierny udział zobowiązań krótkoterminowych ({ukr_val*100:.2f}%). Struktura finansowania jest zbyt 'gorąca'. Zalecam próbę zamiany części długu krótkoterminowego na kredyt długoterminowy.")
+
+            # 10. Zmodyfikowany ROE (Optymalna: 10% - 20%)
+            roe_m = metrics["zmodyfikowany_ROE_ostatni_miesiąc"]
+            if roe_m is not None and roe_m < 0.10:
+                st.info(f"Zmodyfikowany ROE ({roe_m*100:.2f}%) poniżej progu 10%. Rentowność kapitału po wyłączeniu wpływu wyniku bieżącego jest niesatysfakcjonująca dla inwestorów.")
+
+            # 11. Stopa zadłużenia (Dolna granica normy 50%)
+            if debt is not None and debt < 0.5:
+                st.info(f"Niska stopa zadłużenia ({debt*100:.2f}%). Firma jest bardzo bezpieczna, ale być może nie wykorzystuje efektu dźwigni finansowej do szybszego wzrostu.")
 
             # 5) Budujemy finalny kontekst (bez company):
             context = {
