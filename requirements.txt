@@ -3,8 +3,9 @@ pandas
 numpy
 plotly>=5.20.0
 xlsxwriter
-openai
+openai>=1.0.0
 python-dotenv
 openpyxl
+supabase
 authlib
 langfuse

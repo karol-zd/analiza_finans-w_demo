@@ -3,10 +3,19 @@ import os
 from dotenv import load_dotenv
 from openai import OpenAI
 import requests
+from supabase import create_client, Client
+import os
+from datetime import datetime, date
 
 st.set_page_config(layout="wide")
 st.logo("logo_klb.png")
 st.title("Analiza Finansów 🕵🏼")
+
+load_dotenv()
+
+url: str = os.getenv("SUPABASE_URL")
+key: str = os.getenv("SUPABASE_KEY")
+supabase: Client = create_client(url, key)
 
 if not st.user.get("is_logged_in"):
     if st.button("Zaloguj się"):
@@ -25,7 +34,7 @@ if is_logged_in == True and st.user.get("email_verified"):
     user_picture = st.user.picture
     fallback_image = "kb_logo_tsp.png" 
 
-    # Choose avatar based on availability
+    
     avatar = user_picture if is_valid_image(user_picture) else fallback_image
 
     st.image(avatar, width=50)
@@ -41,7 +50,40 @@ emails_list = [
     'a.wszolek@kancelaria-klb.pl',
     'rafal.rakoczy@youngmedia.pl',
 ]
-if is_logged_in == True and st.user.get("email_verified") and st.user.get("email") in emails_list:
+
+dummy_email = st.user.get("email")
+response = supabase.table("users").select("email_google").eq("email_google", dummy_email).execute()
+subscription = 0
+if dummy_email:
+    subscription = supabase.table("users").select("subscription_until").eq("email_google", dummy_email).execute()
+
+    try:
+        # 1. Wyciągamy stringa z listy i słownika
+        raw_date = subscription.data[0]['subscription_until']
+    except:
+        st.error("To konto google nie ma dostępu do tej aplikacji")
+        st.stop()
+        
+    # 2. Zamieniamy string na obiekt daty (Python sam ogarnie format ISO)
+    date_obj = datetime.fromisoformat(raw_date)
+
+    # 3. Formatujemy na ładny polski zapis (Dzień.Miesiąc.Rok)
+    formatted_date = date_obj.strftime("%d.%m.%Y")
+
+if dummy_email and len(response.data) == 0:
+
+    st.error("To konto google nie ma dostępu do tej aplikacji")
+    st.stop()
+
+if dummy_email and date_obj.date() < date.today():
+    st.error(f"Subskrypcja wygasła dnia: {formatted_date}")
+    st.stop()
+
+
+if dummy_email and date_obj.date() >= date.today():
+    st.info(f"Subskrypcja aktywna do: {formatted_date}")
+
+if is_logged_in == True and st.user.get("email_verified") and dummy_email and len(response.data) == 0:
 
     #OpenAi config
     load_dotenv()
@@ -49,7 +91,7 @@ if is_logged_in == True and st.user.get("email_verified") and st.user.get("email
     openai_client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
 
 
-    st.sidebar.info("Wybierz stronę powyżej.")
+    
 
     st.write('')
     st.write('')
@@ -85,5 +127,5 @@ if is_logged_in == True and st.user.get("email_verified") and st.user.get("email
     )
 elif is_logged_in == True and st.user.get("email_verified") and st.user.get("email") not in emails_list:
         st.warning("Twoje konto nie ma dostępu do tej aplikacji :/")
-else:
+elif is_logged_in == False:
      st.info("Zaloguj się na konto google które ma dostęp do tej aplikacji.")

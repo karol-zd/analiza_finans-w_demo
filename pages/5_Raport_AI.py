@@ -1,18 +1,27 @@
 import openai
 import streamlit as st
 import pandas as pd
-import numpy as np
-import plotly.express as px
-from langfuse import observe
-from langfuse import openai
 import json
 import os
 from dotenv import load_dotenv
+from supabase import create_client, Client
+from datetime import date, datetime
 
+# 1. Konfiguracja i połączenie
 load_dotenv()
 openai_client = openai.OpenAI(api_key=os.environ["OPENAI_API_KEY"])
 
+url: str = os.getenv("SUPABASE_URL")
+key: str = os.getenv("SUPABASE_KEY")
+supabase: Client = create_client(url, key)
+
 st.set_page_config(layout='wide')
+st.logo("logo_klb.png")
+
+is_logged_in = st.user.get("is_logged_in")
+if is_logged_in == False:
+    st.info("Zaloguj się na konto google które ma dostęp do tej aplikacji.")
+    st.stop()
 
 emails_list = [
     "zdankowski.karol@gmail.com",
@@ -21,246 +30,237 @@ emails_list = [
     'a.wszolek@kancelaria-klb.pl',
 ]
 
-is_logged_in = st.user.get("is_logged_in")
-if is_logged_in == True and st.user.get("email_verified") and st.user.get("email") in emails_list:
+dummy_email = st.user.get("email")
+response = supabase.table("users").select("email_google").eq("email_google", dummy_email).execute()
+subscription = 0
+if dummy_email:
+    subscription = supabase.table("users").select("subscription_until").eq("email_google", dummy_email).execute()
 
-    def main():
-        st.title("Raport AI")
-        st.text("Wypełnij formularz i wygeneruj raport")
-        if "json_bilans" not in st.session_state and 'json_rw' not in st.session_state:
-             st.warning("Sporządzenie raportu jest możliwe tylko po wczytaniu danych z Bilansu oraz RZiS , oraz po przejsciu przez zakładki z analizą.")
-             st.stop()
+    if len(response.data) == 0:
 
-        if "json_bilans" not in st.session_state or 'json_rw' not in st.session_state:
-            if "json_bilans" not in st.session_state:
-                st.info("Wczytane są dane z RZiS ale nie ma danych z Bilansu, raport może zostać wygenerowany ale nie będzie pełny, jeżeli chcesz, uzupełnij dane")
-                json_bilans = None
-            if "json_rw" not in st.session_state:
-                st.info("Wczytane są dane z Bilansu ale nie ma danych z RZiS, raport może zostać wygenerowany ale nie będzie pełny, jeżeli chcesz, uzupełnij dane")
-                json_rw = None
+        st.error("Nie masz dostępu do tej aplikacji")
+        st.stop()
 
+    # 1. Wyciągamy stringa z listy i słownika
+    raw_date = subscription.data[0]['subscription_until']
 
-        if 'kontekst_data' not in st.session_state:
-            kontekst_str=None
+    # 2. Zamieniamy string na obiekt daty (Python sam ogarnie format ISO)
+    date_obj = datetime.fromisoformat(raw_date)
 
-        if "json_bilans" in st.session_state or 'json_rw' in st.session_state:
-
-            if "json_bilans" in st.session_state:
-                json_bilans = st.session_state.json_bilans
-            if 'json_rw' in st.session_state:
-               # json_rw = json.dumps(st.session_state.json_rw)
-                json_rw = st.session_state.json_rw
-
-            # 1) Zainicjalizuj domyślne klucze w session_state (tylko raz)
-            if 'kontekst_data' not in st.session_state:
-                st.session_state.kontekst_data = {
-                    "Branża": None,
-                    "Ilość pracowników": None,
-                    "Kontekst": None
-                }
-
-            # 2) Definiujemy funkcję callback, która zapisze dane po submitcie
-            def zapisz_dane():
-                st.session_state.kontekst_data = {
-                    "Branża": st.session_state.branża,
-                    "Ilość pracowników": st.session_state.wielkosc,
-                    "Kontekst": st.session_state.kontekst
-                }
-
-            # 3) Rysujemy formularz
-            with st.form("formularz", clear_on_submit=False):
-                st.selectbox(
-                    "Branża",
-                    ["IT", "Finanse", "Produkcja", "Usługi", "Handel", "Nieruchomości",
-                    "Inżynieria", "Agencja Marketingowa", "Handel/E-commerce",
-                    "Software House", "Firma Usługowa", "SaaS",
-                    "Inna (Wpisz ją wtedy do pola 'Kontekst')"],
-                    key="branża",
-                    placeholder="Wybierz branżę"
-                )
-                st.selectbox(
-                    "Ilość pracowników",
-                    ["JDG", "2-10", "11-50", "51-150", "151-300", "301-500",
-                    "501-1000", "Więcej niż 1000"],
-                    key="wielkosc",
-                    placeholder="Wybierz wielkość"
-                )
-                st.text_area(
-                    "Dodaj kontekst o firmie",
-                    height=100,
-                    placeholder='Tutaj wpisz pare słów o firmie, jak nie masz pomysłu - możesz pominąć ten krok i po prostu zatwierdzić formularz',
-                    key="kontekst"
-                )
-
-                # 4) Formularz wywoła zapisz_dane() przy submitcie
-                st.form_submit_button("Zatwierdź dane", on_click=zapisz_dane)
-
-            # 5) Dopiero teraz odczytujemy i wyświetlamy zapisane dane
-            if st.session_state.kontekst_data["Branża"] is not None:
-                kontekst_str = json.dumps(st.session_state.kontekst_data, ensure_ascii=False)
-                kontekst_str = st.session_state.kontekst_data
-
-            prompt2= f"""
-            You are a world-class financial analyst with over 5 years of CFO-level experience. Using *only* the data provided in the following variables make a financial raport in Polish:
-
-            • {json_bilans} – zawiera wszystkie dostępne dane z bilansu, wraz z metadanymi o okresach, obliczonymi wskaźnikami i surowymi wartościami na wykresach czasowych.  
-            • {json_rw} – zawiera wszystkie dostępne dane z rachunku wyników, wraz z metadanymi o okresach, obliczonymi wskaźnikami i surowymi wartościami na wykresach czasowych.  
-            • {kontekst_str} – podstawowe informacje o firmie (branża, model biznesowy, cele strategiczne).
-
-            **Zadanie:**  
-            1. **Wstęp / Executive Summary**  
-            - Krótkie podsumowanie najważniejszych wniosków (2–3 zdania), z uwzględnieniem kondycji finansowej i kluczowych sygnałów ostrzegawczych.  
-
-            2. **Analiza Bilansu**  
-            - Omów strukturę aktywów i pasywów, wskaźniki płynności, zadłużenia i kapitału.  
-            - Wskaż zarówno mocne punkty (np. wzrost kapitału obrotowego), jak i obszary do poprawy (np. nadmierne zadłużenie krótkoterminowe).  
-
-            3. **Analiza Rachunku Wyników**  
-            - Przeanalizuj przychody, koszty i marże (brutto, operacyjną, netto).  
-            - Zidentyfikuj trendy: rosnące/kurczące się koszty, fluktuacje marż.  
-
-            4. **Wnioski Łączące Obie Analizy**  
-            - Porównaj wskaźniki z bilansu i rachunku wyników (np. rotacja aktywów vs. przychody).  
-            - Jeśli jedna z sekcji (`json_bilans` lub `json_rw`) jest pusta lub niekompletna, wykonaj analizę na podstawie dostępnych danych i wyraźnie o tym poinformuj.  
-
-            5. **Wykrywanie Anomalii**  
-            - Sprawdź, czy aktywa równe są pasywom; czy płynność obrotowa nie schodzi poniżej bezpiecznego progu; czy nie występują nagłe skoki lub spadki w kluczowych wskaźnikach.  
-            - Jeżeli wykryjesz nieprawidłowości, zasugeruj wykonanie *audytu księgowego*.
-
-            6. **Wskazówki Branżowe**  
-            - Dopasowane do `kontekst_str`: co w tej branży jest standardem, gdzie inne firmy zwykle inwestują, jakie KPI śledzą.
-
-            7. **Konkretnie Spersonalizowane Wdrożenie**  
-            - Dla każdego kluczowego wniosku:  
-                - *Co dokładnie zrobić* (np. renegocjacja warunków kredytu, optymalizacja zapasów o X%, redukcja kosztu COGS o Y zł),  
-                - *Kto w organizacji* (finanse, operacje, sprzedaż) odpowiada za zadanie,  
-                - *Harmonogram* w miesiącach,  
-                - *Oczekiwany efekt finansowy* (np. +2 pp marży EBITDA, oszczędność 100 tys. PLN/rok).
-
-            8. **Prognoza Długoterminowa**  
-            - Powiąż obserwowane trendy z ryzykami (np. „Jeżeli marża EBITDA nie wzrośnie o co najmniej 1 pkt proc. w ciągu 6 mies., firma może stanąć przed ryzykiem niewypłacalności do 2025-12-31”).  
-            - Podaj konkretne terminy i liczby.
-
-            9. **Dodatkowe Uwagi**  
-            - Jeżeli uważasz, że warto zwrócić uwagę na inne kwestie (np. sezonowość, wpływ makroekonomii, potrzeba hedge’u walutowego) – dodaj własny akapit.
-
-            **Styl i ton:**  
-            Profesjonalny, decyzyjny, ale przystępny – jak rekomendacja dla zarządu. Używaj konkretów i liczb, unikaj ogólników.
-
-            **Uwaga techniczna:**  
-            Jeżeli chcesz obliczyć dodatkowy wskaźnik lub wykonać nietypową analizę (np. Du Pont Analysis), poinformuj w raporcie, że obliczenia zostały wykonane na podstawie dostępnych danych, i pokaż formułę.
+    # 3. Formatujemy na ładny polski zapis (Dzień.Miesiąc.Rok)
+    formatted_date = date_obj.strftime("%d.%m.%Y")
 
 
-            """
+if date_obj.date() < date.today():
+    st.error("Twoja subskrypcja wygasła")
+    st.stop()
+
+#user_id dla danego maila
+response = supabase.table("users").select("user_id").eq("email_google", dummy_email).execute()
+
+if response.data:
+    current_uuid = response.data[0]["user_id"]
+
+def main():
+    st.title("🤖 Inteligentny Raport Finansowy AI")
+    st.markdown("---")
+
+    current_user_id = current_uuid
+
+    # --- KROK 1: ZAKRES RAPORTU ---
+    st.sidebar.header("⚙️ Ustawienia Raportu")
+    
+    zakres_raportu = st.sidebar.radio(
+        "Co chcesz przeanalizować?",
+        ["Bilans + Rachunek Wyników", "Tylko Bilans", "Tylko Rachunek Wyników"]
+    )
+
+    st.sidebar.markdown("---")
+    
+    # Inicjalizacja zmiennych
+    bilans_var = None
+    rzis_var = None
+
+    if zakres_raportu in ["Bilans + Rachunek Wyników", "Tylko Bilans"]:
+        bilans_var = st.sidebar.selectbox("Wariant Bilansu:", ["Standardowy bilans", "Mały Bilans", "Mikro Bilans"])
+        
+    if zakres_raportu in ["Bilans + Rachunek Wyników", "Tylko Rachunek Wyników"]:
+        rzis_var = st.sidebar.selectbox("Wariant RZiS:", ["Standardowy Porównawczy", "Standardowy Kalkulacyjny", "Mały Kalkulacyjny", "Mały Porównawczy", "Mikro"])
+
+    # Mapowanie tabel
+    table_map_bilans = {
+        "Standardowy bilans": "bilans_standardowy",
+        "Mały Bilans": "bilans_maly",
+        "Mikro Bilans": "bilans_mikro"
+    }
+    table_map_rzis = {
+        "Standardowy Porównawczy": "rzis_standard_porownawczy",
+        "Standardowy Kalkulacyjny": "rzis_standard_kalkulacyjny",
+        "Mały Kalkulacyjny": "rzis_maly_kalkulacyjny",
+        "Mały Porównawczy": "rzis_maly_porownawczy",
+        "Mikro": "rzis_mikro"
+    }
+
+    # Funkcja do pobierania dostępnych okresów dla danej tabeli
+    def get_periods(table_name):
+        try:
+            res = supabase.table(table_name).select("rok, miesiąc").eq("user_id", current_user_id).execute()
+            if res.data:
+                df = pd.DataFrame(res.data)
+                df['period'] = df['rok'].astype(str) + "-" + df['miesiąc'].astype(int).apply(lambda x: f"{x:02d}")
+                return set(df['period'].unique())
+        except Exception as e:
+            st.sidebar.error(f"Błąd pobierania okresów: {e}")
+        return set()
+
+    # Pobieranie okresów na podstawie wybranego zakresu
+    periods_bilans = get_periods(table_map_bilans[bilans_var]) if bilans_var else set()
+    periods_rzis = get_periods(table_map_rzis[rzis_var]) if rzis_var else set()
+    
+    # Logika krzyżowania lub wybierania okresów
+    if zakres_raportu == "Bilans + Rachunek Wyników":
+        available_periods = sorted(list(periods_bilans.intersection(periods_rzis)), reverse=True)
+        brak_wspolnych = len(available_periods) == 0
+    elif zakres_raportu == "Tylko Bilans":
+        available_periods = sorted(list(periods_bilans), reverse=True)
+        brak_wspolnych = len(available_periods) == 0
+    else: # Tylko RZiS
+        available_periods = sorted(list(periods_rzis), reverse=True)
+        brak_wspolnych = len(available_periods) == 0
+
+    if brak_wspolnych:
+        st.warning(f"⚠️ Nie znaleziono danych dla wybranego zakresu: **{zakres_raportu}**.")
+        if zakres_raportu == "Bilans + Rachunek Wyników":
+            st.info("Pamiętaj: Aby wygenerować pełny raport, musisz posiadać wczytane dane z tego samego miesiąca i roku ZARÓWNO w module Bilansu, jak i RZiS.")
+        return
+    with st.expander("📝 Kontekst Biznesowy (Zalecane)"):
+        branza = st.text_input("Branża (np. IT, Produkcja, E-commerce):", placeholder="Wpisz branżę...")
+        wielkosc = st.selectbox("Wielkość firmy:", ["Mniej niż 10 pracowników", "10 - 50", "51 - 250", "Powyżej 250"])
+        etap_rozwoju = st.selectbox("Etap rozwoju:", ["Start-up / Wczesny", "Szybki rozwój / Skalowanie", "Dojrzała stabilna firma", "Restrukturyzacja / Spadek"])
+        cel_analizy = st.selectbox("Główny cel raportu:", ["Ogólna ocena kondycji", "Przygotowanie pod kredyt/inwestora", "Szukanie oszczędności i cięcie kosztów", "Planowanie ekspansji"])
+        opis_dodatkowy = st.text_area("Dodatkowy opis (np. specyfika modelu biznesowego, problemy):")
+        
+        # Kompresujemy to do słownika dla AI
+        kontekst_biznesowy = {
+            "Branża": branza if branza else "Nie określono",
+            "Wielkość firmy": wielkosc,
+            "Etap rozwoju": etap_rozwoju,
+            "Cel raportu": cel_analizy,
+            "Dodatkowy opis": opis_dodatkowy if opis_dodatkowy else "Brak dodatkowego kontekstu"
+        }
+    st.write("### 📅 Wybór okresów do analizy")
+    st.info("💡 **Tip:** Wybierz 2 lub więcej okresów, aby sztuczna inteligencja mogła przeanalizować trendy, wzrosty i spadki w czasie.")
+    
+    selected_periods = st.multiselect(
+        "Zaznacz okresy (chronologicznie lub dowolnie):",
+        options=available_periods,
+        default=[available_periods[0]] # Domyślnie zaznacza najnowszy
+    )
+
+    if not selected_periods:
+        st.warning("Musisz wybrać co najmniej jeden okres z listy, aby wygenerować raport.")
+        st.stop()
+
+    # Sortujemy wybrane okresy chronologicznie dla ładnego układu JSON
+    selected_periods = sorted(selected_periods)
+
+    # --- KROK 2: POBIERANIE DANYCH DLA WYBRANYCH OKRESÓW ---
+    
+    def fetch_data(table, r, m):
+        res = supabase.table(table).select("*").eq("user_id", current_user_id).eq("rok", int(r)).eq("miesiąc", int(m)).execute()
+        return pd.DataFrame(res.data) if res.data else None
+
+    bilans_context = []
+    rzis_context = []
+
+    with st.spinner("Pobieranie i kompresja danych z bazy..."):
+        for sp in selected_periods:
+            r, m = sp.split("-")
             
+            if bilans_var:
+                df_b = fetch_data(table_map_bilans[bilans_var], r, m)
+                if df_b is not None and not df_b.empty:
+                    bilans_context.append({
+                        "okres": sp,
+                        "wartosci": df_b[['Longest String', 'Value']].to_dict('records')
+                    })
 
-            prompt1= f"""
-            **Zadanie:** 
-            Stwórz profesjonalną analizę finansową łączącą dane z {json_bilans} i {json_rw} (uwzględnij przypadki gdy brakuje jednego źródła). Wykorzystaj {kontekst_str} do personalizacji. Raport ma być ekstraktem decyzyjnym dla zarządu - konkretny, operacyjny i strategiczny.
+            if rzis_var:
+                df_r = fetch_data(table_map_rzis[rzis_var], r, m)
+                if df_r is not None and not df_r.empty:
+                    rzis_context.append({
+                        "okres": sp,
+                        "wartosci": df_r[['Longest String', 'Value']].to_dict('records')
+                    })
 
-            **Wymagania:**
-            1. Weryfikacja spójności danych:
-            - Natychmiast sprawdź czy aktywa = pasywa w każdym okresie
-            - Zidentyfikuj okresy z anomaliami (np. >15% zmiana YoY bez logicznego uzasadnienia w RW)
-            - Jeśli znajdziesz niepokojące zjawiska → rekomenduj audyt księgowy w punkcie 5.2
+    st.divider()
 
-            2. Analiza merytoryczna:
-            - Porównaj kluczowe wskaźniki z branżą z kontekst_str (np. marże, rotacje, płynność itp.)
-            - Wskaż 3 najsilniejsze i 3 najsłabsze strony firmy z dowodami z wykresów
-            - Zidentyfikuj 2-3 punkty krytyczne (np. spadająca płynność + rosnące zobowiązania)
+    # --- KROK 3: GENEROWANIE RAPORTU AI ---
+    
+    # Dynamiczne budowanie polecenia (Promptu) w zależności od tego, czy są to trendy czy jeden okres
+    tryb_analizy = "Analiza trendów i zmian w czasie (wielookresowa)" if len(selected_periods) > 1 else "Analiza punktowa (jeden okres)"
+    
+    prompt_bazowy = f"""
+    Jesteś doświadczonym Dyrektorem Finansowym (CFO) i doradcą biznesowym. 
+    Twoim zadaniem jest sporządzenie profesjonalnego, krytycznego i konkretnego raportu na podstawie dostarczonych danych finansowych.
+    Raport musi być napisany w języku polskim, w formacie Markdown.
 
-            3. Rekomendacje wdrożeniowe:
-            - Dla każdej słabości → konkretny action plan z timeline'm (np. "Renegocjuj warunki za płatności w najbliższym miesiącu z dostawcami - efekt: poprawa Wolnych przepływów pieniężnych  o 20% w następnym kwartale")
-            - Dla mocnych stron → plan utrzymania/eskalacji (np. "Zwiększ o 40% twoją marżę brutto poprzez...")
-            - Prognoza skutków braku działań (np. "Przy obecnym 'burn rate' rezerwy gotówki wyczerpią się do 3 miesięcy")
+    DANE WEJŚCIOWE:
+    Zakres raportu: {zakres_raportu}
+    Wybrane okresy: {', '.join(selected_periods)}
+    Tryb analizy: {tryb_analizy}
+    
+    KONTEKST BIZNESOWY FIRMY (Bardzo Ważne):
+    {json.dumps(kontekst_biznesowy, ensure_ascii=False, indent=2)}
+    
+    (Pamiętaj, aby dostosować ton i rekomendacje do powyższego kontekstu. Inaczej oceniaj wskaźniki płynności dla startupu z branży IT, a inaczej dla dojrzałej firmy produkcyjnej ubiegającej się o kredyt).
+    
+    """
+    
+    if bilans_var:
+        prompt_bazowy += f"Kontekst Bilans (Metoda: {bilans_var}): {json.dumps(bilans_context, ensure_ascii=False)}\n"
+    if rzis_var:
+        prompt_bazowy += f"Kontekst RZiS (Metoda: {rzis_var}): {json.dumps(rzis_context, ensure_ascii=False)}\n"
 
-            4. Format raportu:
-            [Executive Summary: 3 zdania z esencją]
-            [Analiza strategiczna: tabele porównawcze wskaźników z porządanymi wartościami/optymalnymi]
-            [Diagnoza problemów: powiąż z konkretnymi pozycjami w bilansie/RW]
-            [Scenariusze: najlepszy/neutralny/najgorszy case z harmonogramami]
-            [Sygnatura ryzyk: lista kontrolna do monitorowania]
+    # Wskazówki dla AI w zależności od wybranego zakresu
+    wymagania = """
+    WYMAGANIA DOTYCZĄCE STRUKTURY RAPORTU:
+    1. **Podsumowanie Wykonawcze (Executive Summary)** - 3 najważniejsze, twarde wnioski oparte na liczbach.
+    """
+    
+    if bilans_var:
+        wymagania += "2. **Analiza Płynności i Stabilności** - oceń zadłużenie, majątek obrotowy i płynność bazując na Bilansie.\n"
+    if rzis_var:
+        wymagania += "3. **Analiza Rentowności i Kosztów** - oceń marże, zyskowność i strukturę kosztów bazując na RZiS.\n"
+        
+    wymagania += """
+    4. **Analiza Trendów (Tylko jeśli podano więcej niż 1 okres)** - Zidentyfikuj co rośnie, a co maleje. Wskaż niepokojące dynamiki (np. koszty rosną szybciej niż przychody). Jeśli podano tylko 1 okres, pomiń ten punkt.
+    5. **Czerwone Flagi (Ryzyka)** - wymień zjawiska zagrażające stabilności firmy.
+    6. **Rekomendacje Strategiczne** - co zarząd musi zrobić w najbliższym kwartale (konkrety, a nie ogólniki).
 
-            **Reguły:**
-            - Używaj TYLKO danych z podanych zmiennych - jeśli brakuje danych do obliczeń → zaznacz to wyraźnie
-            - Każda teza musi mieć przypis do konkretnego wskaźnika/wykresu/okresu
-            - Zakaz ogólników - każde stwierdzenie musi zawierać liczby i okresy
-            - Ton: jak konsultant C-level (np. "Proponuję natychmiastową optymalizację kosztów stałych poprzez X - szacowana oszczędność: Y") 
+    STYL: Bądź bezpośredni, unikaj lania wody. Jeśli wskaźniki są złe, napisz to wprost. Używaj wypunktowań dla czytelności.
+    """
 
-            """
+    final_prompt = prompt_bazowy + wymagania
 
+    if st.button('🚀 Wygeneruj Raport AI', type="primary"):
+        with st.spinner("Sztuczna Inteligencja analizuje Twoje dane (to może potrwać do 30 sekund)..."):
+            try:
+                response = openai_client.chat.completions.create(
+                    model="gpt-4o",
+                    messages=[
+                        {"role": "system", "content": "Jesteś wybitnym analitykiem finansowym i CFO."},
+                        {"role": "user", "content": final_prompt}
+                    ],
+                    temperature=0.3 # Niższa temperatura dla bardziej analitycznych, rzeczowych odpowiedzi
+                )
+                st.session_state.generated_raport = response.choices[0].message.content
+            except Exception as e:
+                st.error(f"Błąd komunikacji z OpenAI: {str(e)}")
 
-            prompt = f"""
-            Jesteć CFO z 8 latami doswiadczenia w analizie rachunków finansowych i tworzeniu raportów finansowych dla zarządów firm.
-            Twoje zadanie:  
+    if 'generated_raport' in st.session_state:
+        st.markdown(st.session_state.generated_raport)
+        
 
-            1. **Przejrzyj dane wejściowe i połącz dwa pliki json które dostaniesz i wyciągnij z obydwu wspólne wnioski (są one z tej samej firmy), informacje o firmie znajdują się tu: {kontekst_str} **  
-            - Zawarte w zmiennych {json_bilans} i {json_rw} obiekty:  (jeżeli widzisz tylko jeden, trudno, i tak wykonaj analizę)
-                - `metrics`albo metryki: kluczowe wskaźniki finansowe (przychody, marże, koszty, płynność, zadłużenie).  
-                - `charts` albo wykresy: wykresy wizualizująće dane.  
-                - `notes` albo uwagi: dodatkowe uwagi i wytyczne od użytkownika.
-                -'periods' albo okresy: okresy czasowe danych , 'Kwota 1' jest zawsze tą aktualną kwotą(aktualnym okresem), a 'Kwota 2' jest kwotą z poprzedniego okresu i tak dalej kwoty 3,4,5 są te coraz dalsze
-
-            2. **Wygeneruj raport w formacie Markdown**  
-            - Sekcja 1: **Podsumowanie wykonania** (krótkie, 2–3 zdania).  
-            - Sekcja 2: **Pięć kluczowych wniosków** (lista numerowana).  
-            - Sekcja 3: **Rekomendacje CFO**  
-                - Podpunkt A: Co poprawić (z odniesieniem do konkretnego wskaźnika lub wykresu).  
-                - Podpunkt B: Co kontynuować / wzmacniać.  
-            - Sekcja 4: **Wskazówki wdrożeniowe** (krótki plan działania, 2–3 kroki).
-
-            3. **Styl i ton**  
-            - Profesjonalny, decyzyjny, ale przystępny – jakbyś radził zarządowi.  
-            - Używaj konkretów, unikaj ogólników.
-
-            pamiętaj aby w analizie korzystać tylko z danych wejsciowych, jeżeli samodzielnie obliczasz jakieś wskaźniki to musisz o tym poinformować użytkownika.
-
-            w przypadku kłócących się danych, dziwnych zależności zaproponuj audyt księgowości (np. gdy aktywa nie są równe pasywom) bo to może oznaczać błąd księgowy
-            4. **Przykład odpowiedzi**  
-            ```markdown
-            ### Podsumowanie wykonania
-            Spółka odnotowała stabilny wzrost marży brutto o 1,5 p.p., ale płynność bieżąca spadła poniżej 1,2.
-
-            ### 5 kluczowych wniosków
-            1. …  
-            2. …
-
-            ### Rekomendacje CFO
-            **Co poprawić:**  
-            - Poprawić cykl rotacji zapasów (wykres „Inventory Turnover”) poprzez…
-
-            **Co kontynuować:**  
-            - Utrzymuj poziom EBITDA na poziomie ≥15%.
-
-            ### Wskazówki wdrożeniowe Spersonalizowane
-            1. Ustal plan optymalizacji kapitału obrotowego.  
-            2. Wdroż system monitoringu płynności w czasie rzeczywistym.
-            3. W twojej branży ważne jest x więc musisz pamiętać o y
-            """
-            
-            @observe()
-            def generate_financial_raport():
-                with st.spinner("Generowanie raportu..."):
-                    try:
-                        response = openai_client.chat.completions.create(
-                            model="gpt-4o",  
-                            messages=[{"role": "user", "content": prompt2}]
-                        )
-                        csh_text = response.choices[0].message.content
-                        st.session_state.generated_raport = csh_text
-                    except Exception as e:
-                        st.error(f"Błąd przy komunikacji z OpenAI: {str(e)}")
-
-            if st.button('Wygeneruj raport finansowy'):
-                generate_financial_raport()
-
-            if 'generated_raport' in st.session_state:
-                st.write(st.session_state.generated_raport)
-
-
-    if __name__ == "__main__":
-        main()
-elif is_logged_in == True and st.user.get("email_verified") and st.user.get("email") not in emails_list:
-        st.warning("Twoje konto nie ma dostępu do tej aplikacji :/")
-else:
-    st.info("Zaloguj się na konto google które ma dostęp do tej aplikacji.")
+if __name__ == "__main__":
+    main()

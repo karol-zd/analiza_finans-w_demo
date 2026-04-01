@@ -1,12 +1,27 @@
+import os
 import streamlit as st
 import pandas as pd
-from utils import dataframe_manipulation , transform_rw
+from utils import dataframe_manipulation, transform_rw
 import re
+from supabase import create_client, Client
+from dotenv import load_dotenv
+from datetime import date,datetime
+import math
 
+
+# Konfiguracja Supabase
+load_dotenv()
+url: str = os.getenv("SUPABASE_URL")
+key: str = os.getenv("SUPABASE_KEY")
+supabase: Client = create_client(url, key)
 
 st.set_page_config(layout="wide")
 st.logo("logo_klb.png")
 
+is_logged_in = st.user.get("is_logged_in")
+if is_logged_in == False:
+    st.info("Zaloguj się na konto google które ma dostęp do tej aplikacji.")
+    st.stop()
 
 emails_list = [
     "zdankowski.karol@gmail.com",
@@ -14,171 +29,253 @@ emails_list = [
     'j.kalus@kancelaria-klb.pl',
     'a.wszolek@kancelaria-klb.pl',
 ]
-is_logged_in = st.user.get("is_logged_in")
-if is_logged_in == True and st.user.get("email_verified") and st.user.get("email") in emails_list:
-
-    def main():
-        st.title("Wczytanie danych z Rachunku Wyników")
-        st.session_state.error_rw = 0
 
 
+dummy_email = st.user.get("email")
+response = supabase.table("users").select("email_google").eq("email_google", dummy_email).execute()
+subscription = 0
+if dummy_email:
+    subscription = supabase.table("users").select("subscription_until").eq("email_google", dummy_email).execute()
 
-        # Add accounting method selection
-        rzis_method = st.radio(
-            "Wybierz wariant RZiS:",
-            ("Standardowy Porównawczy","Standardowy Kalkulacyjny","Mały Kalkulacyjny","Mały Porównawczy","Mikro"),
-            index=0,
-            key="rzis_method"
-        )
+    if len(response.data) == 0:
+
+        st.error("Nie masz dostępu do tej aplikacji")
+        st.stop()
+
+    # 1. Wyciągamy stringa z listy i słownika
+    raw_date = subscription.data[0]['subscription_until']
+
+    # 2. Zamieniamy string na obiekt daty (Python sam ogarnie format ISO)
+    date_obj = datetime.fromisoformat(raw_date)
+
+    # 3. Formatujemy na ładny polski zapis (Dzień.Miesiąc.Rok)
+    formatted_date = date_obj.strftime("%d.%m.%Y")
+
+
+if date_obj.date() < date.today():
+    st.error("Twoja subskrypcja wygasła")
+    st.stop()
+
+#user_id dla danego maila
+response = supabase.table("users").select("user_id").eq("email_google", dummy_email).execute()
+
+if response.data:
+    current_uuid = response.data[0]["user_id"]
+
+
+def main():
+    # --- 1. OBSŁUGA KOMUNIKATÓW (Musi być na samym początku) ---
+    if "flash_messages" in st.session_state:
+        for msg in st.session_state.flash_messages:
+            if msg['type'] == 'success': st.success(msg['text'])
+            if msg['type'] == 'warning': st.warning(msg['text'])
+            if msg['type'] == 'info': st.info(msg['text'])
+        del st.session_state.flash_messages
+
+    st.title("Wczytanie danych z Rachunku Wyników")
+    st.session_state.error_rw = 0
+    current_user_id = current_uuid
+
+    # --- ROZWIĄZANIE "OPÓŹNIENIA O 1 KLIK" I "ZAPOMINANIA" ---
+    # 1. Przechwytujemy zmianę z widgetu NA SAMEJ GÓRZE, zanim poleci zapytanie do bazy
+    if "rw_method_widget" in st.session_state:
+        st.session_state['rw_method'] = st.session_state["rw_method_widget"]
+
+    # 2. Odczytujemy aktualną (najświeższą) metodę
+    metoda_aktualna = st.session_state.get('rw_method', "Standardowy Porównawczy")
+
+    # 3. Jeśli dopiero weszliśmy na stronę, ustawiamy widget na zapamiętaną wartość,
+    # żeby po powrocie z innej zakładki radio button pamiętał, co kliknęliśmy
+    if "rw_method_widget" not in st.session_state:
+        st.session_state["rw_method_widget"] = metoda_aktualna
+
+    # --- 2. MAPOWANIE TABEL ---
+    mapa_tabel = {
+        'Standardowy Porównawczy': 'rzis_standard_porownawczy',
+        'Standardowy Kalkulacyjny': 'rzis_standard_kalkulacyjny',
+        'Mały Kalkulacyjny': 'rzis_maly_kalkulacyjny',
+        'Mały Porównawczy': 'rzis_maly_porownawczy',
+        'Mikro': 'rzis_mikro'
+    }
+    tabela_do_odczytu = mapa_tabel.get(metoda_aktualna, 'rzis_standard_porownawczy')
+
+    # --- 3. POBIERANIE I WYŚWIETLANIE HISTORII OKRESÓW Z BAZY ---
+    try:
+        res = supabase.table(tabela_do_odczytu).select("rok, miesiąc").eq("user_id", current_user_id).execute()
+        istniejace_okresy = {(int(row['rok']), int(row['miesiąc'])) for row in res.data} if res.data else set()
+    except Exception as e:
+        istniejace_okresy = set()
+        st.error(f"Nie udało się pobrać historii okresów: {e}")
+
+    # UI: Informacja o okresach (Zawsze zgodna z tym, co zaznaczone poniżej)
+    if istniejace_okresy:
+        st.success(f"📊 **Twoje wczytane okresy ({metoda_aktualna}) w bazie:**")
+        tagi = [f"**{m:02d}/{r}**" for r, m in sorted(istniejace_okresy, key=lambda x: (x[0], x[1]))]
+        st.markdown(" | ".join(tagi))
+    else:
+        st.info(f"Brak wczytanych okresów RZiS dla wariantu: {metoda_aktualna}.")
+        
+    st.divider()
+
+    # 1. Zmieniamy klucz widgetu na inny (np. z dopiskiem _widget)
+    rzis_method = st.radio(
+        "Jaki typ RZiS chcesz przeanalizować:",
+        ("Standardowy Porównawczy","Standardowy Kalkulacyjny","Mały Kalkulacyjny","Mały Porównawczy","Mikro"),
+        index=0,
+        key="rw_method_widget" 
+    )
+    
+    # 2. Ręcznie przypisujemy wybór do trwałego klucza w sesji, 
+    # który NIE zniknie po przejściu na stronę analizy
+    st.session_state['rw_method'] = rzis_method
+    if rzis_method == "Mały Kalkulacyjny":
         
 
-        if rzis_method == "Mały Kalkulacyjny":
-            st.session_state.rw_method = "Mały Kalkulacyjny"
+        # Stałe: nazwy pozycji
+        nazwy_pozycji = [
+            "Przychody netto ze sprzedaży produktów, towarów i materialów",
+            "Koszty sprzedanych produktów, towarów i materialów",
+            "Koszty sprzedaży",
+            "Koszty ogólnego zarządu",
+            "Zysk (strata) ze sprzedaży (A - B - C - D)",
+            "Pozostale przychody operacyjne, w tym:",
+            "-  aktualizacja wartosci aktywów niefinansowych",
+            "Pozostale koszty operacyjne, w tym:",
+            "-  aktualizacja wartosci aktywów niefinansowych",
+            "Przychody finansowe, w tym:",
+            "Dywidendy i udzialy w zyskach od jednostek, w których jednostka posiada zaangażowanie w kapitale, w tym:",
+            "-  od jednostek powiązanych, w których jednostka posiada zaangażowanie w kapitale",
+            "Odsetki, w tym:",
+            "-  od jednostek powiązanych",
+            "Zysk z tytulu rozchodu aktywów finansowych, w tym:",
+            "-  w jednostkach powiązanych",
+            "Aktualizacja wartosci aktywów finansowych",
+            "Koszty finansowe, w tym:",
+            "Odsetki, w tym:",
+            "-  dla jednostek powiązanych",
+            "Strata z tytulu rozchodu aktywów finansowych, w tym:",
+            "-  w jednostkach powiązanych",
+            "Aktualizacja wartosci aktywów finansowych",
+            "Zysk (strata) brutto (E + F - G + H - I)",
+            "Podatek dochodowy",
+            "Zysk (strata) netto (J - K)"
+        ]
 
-            # Stałe: nazwy pozycji
-            nazwy_pozycji = [
-                "Przychody netto ze sprzedaży produktów, towarów i materialów",
-                "Koszty sprzedanych produktów, towarów i materialów",
-                "Koszty sprzedaży",
-                "Koszty ogólnego zarządu",
-                "Zysk (strata) ze sprzedaży (A - B - C - D)",
-                "Pozostale przychody operacyjne, w tym:",
-                "-  aktualizacja wartosci aktywów niefinansowych",
-                "Pozostale koszty operacyjne, w tym:",
-                "-  aktualizacja wartosci aktywów niefinansowych",
-                "Przychody finansowe, w tym:",
-                "Dywidendy i udzialy w zyskach od jednostek, w których jednostka posiada zaangażowanie w kapitale, w tym:",
-                "-  od jednostek powiązanych, w których jednostka posiada zaangażowanie w kapitale",
-                "Odsetki, w tym:",
-                "-  od jednostek powiązanych",
-                "Zysk z tytulu rozchodu aktywów finansowych, w tym:",
-                "-  w jednostkach powiązanych",
-                "Aktualizacja wartosci aktywów finansowych",
-                "Koszty finansowe, w tym:",
-                "Odsetki, w tym:",
-                "-  dla jednostek powiązanych",
-                "Strata z tytulu rozchodu aktywów finansowych, w tym:",
-                "-  w jednostkach powiązanych",
-                "Aktualizacja wartosci aktywów finansowych",
-                "Zysk (strata) brutto (E + F - G + H - I)",
-                "Podatek dochodowy",
-                "Zysk (strata) netto (J - K)"
-            ]
+    if rzis_method == "Mały Porównawczy":
+        
+        nazwy_pozycji = [
+            'Przychody netto ze sprzedaży i zrównane z nimi',
+            'Przychody netto ze sprzedaży',
+            'Zmiana stanu produktów (zwiększenie - wartość dodatnia, zmniejszenie - wartość ujemna)',
+            'Koszt wytworzenia produktów na własne potrzeby jednostki',
+        'Koszty działalności operacyjnej',
+            'Amortyzacja',
+            'Zużycie materiałów i energii',
+            'Usługi obce',
+            'Wynagrodzenia',
+            'Ubezpieczenia społeczne i inne świadczenia, w tym:',
+            '- emerytalne',
+            'Pozostałe koszty, w tym:',
+            '- wartość sprzedanych',
+            'Zysk (strata) ze sprzedaży (A - B)',
+            'Pozostałe przychody operacyjne, w tym:',
+            '- aktualizacja wartości aktywów niefinansowych',
+            'Pozostałe koszty operacyjne, w tym:',
+            '- aktualizacja wartości aktywów niefinansowych',
+            'Przychody finansowe, w tym:',
+            'Dywidendy i udziały w zyskach od jednostek, w których w jednostka posiada zaangażowanie w kapitale',
+            '- od jednostek powiązanych, w których jednostka posiada zaangażowanie w kapitale',
+            'Odsetki, w tym:',
+            '- od jednostek powiązanych',
+            'Zysk z tytułu rozchodu aktywów finansowych, w tym:',
+            '- w jednostkach powiązanych',
+            'Aktualizacja wartości aktywów finansowych, w tym:',
+            'Koszty finansowe, w tym:',
+            'Odsetki, w tym:',
+            '- dla jednostek powiązanych',
+            'Strata z tytułu rozchodu aktywów finansowych, w tym:',
+            '- w jednostkach powiązanych',
+            'Aktualizacja wartości aktywów finansowych, w tym:',
+            'Zysk (strata) brutto (C + D + E + F - G)',
+            'Podatek dochodowy',
+            'Zysk (strata) netto (H - I)'
+        ]
 
-        if rzis_method == "Mały Porównawczy":
-            st.session_state.rw_method = "Mały Porównawczy"
-            nazwy_pozycji = [
-                'Przychody netto ze sprzedaży i zrównane z nimi',
-                'Przychody netto ze sprzedaży',
-                'Zmiana stanu produktów (zwiększenie - wartość dodatnia, zmniejszenie - wartość ujemna)',
-                'Koszt wytworzenia produktów na własne potrzeby jednostki',
-            'Koszty działalności operacyjnej',
-                'Amortyzacja',
-                'Zużycie materiałów i energii',
-                'Usługi obce',
-                'Wynagrodzenia',
-                'Ubezpieczenia społeczne i inne świadczenia, w tym:',
-                '- emerytalne',
-                'Pozostałe koszty, w tym:',
-                '- wartość sprzedanych',
-                'Zysk (strata) ze sprzedaży (A - B)',
-                'Pozostałe przychody operacyjne, w tym:',
-                '- aktualizacja wartości aktywów niefinansowych',
-                'Pozostałe koszty operacyjne, w tym:',
-                '- aktualizacja wartości aktywów niefinansowych',
-                'Przychody finansowe, w tym:',
-                'Dywidendy i udziały w zyskach od jednostek, w których w jednostka posiada zaangażowanie w kapitale',
-                '- od jednostek powiązanych, w których jednostka posiada zaangażowanie w kapitale',
-                'Odsetki, w tym:',
-                '- od jednostek powiązanych',
-                'Zysk z tytułu rozchodu aktywów finansowych, w tym:',
-                '- w jednostkach powiązanych',
-                'Aktualizacja wartości aktywów finansowych, w tym:',
-                'Koszty finansowe, w tym:',
-                'Odsetki, w tym:',
-                '- dla jednostek powiązanych',
-                'Strata z tytułu rozchodu aktywów finansowych, w tym:',
-                '- w jednostkach powiązanych',
-                'Aktualizacja wartości aktywów finansowych, w tym:',
-                'Zysk (strata) brutto (C + D + E + F - G)',
-                'Podatek dochodowy',
-                'Zysk (strata) netto (H - I)'
-            ]
+    if rzis_method == "Mikro":
+        
+        nazwy_pozycji = [
+            'Przychody podstawowej działalności operacyjnej',
+            '- zmiana stanu produktów (zwiększenie - wartość dodatnia, zmniejszenie - wartość ujemna)',
+            'Koszty podstawowej działalności operacyjnej',
+            'Amortyzacja',
+            'Zużycie materiałów i energii',
+            'Wynagrodzenia, ubezpieczenia społeczne i inne świadczenia',
+            'Pozostałe koszty',
+            'Pozostałe przychody i zyski, w tym:',
+            '- aktualizacja wartośći aktywów',
+            'Pozostałe koszty i straty, w tym:',
+            '- aktualizacja wartośći aktywów',
+            'Podatek dochodowy',
+            'Zysk/strata netto (A-B+C-D-E) (dla jednostek mikro, o których mowa w art.3 ust la pkt 1,2a,3, 4 i 5  oraz ust. 1b ustawy o rachunkowości)',
+            'Wynik finansowy netto ogółem',
+            'Nadwyżka przychodów nad kosztami (wartość dodatnia)',
+            'Nadwyżka kosztów nad przychodami (wartość ujemna)'
+        ]
+    if rzis_method == "Standardowy Kalkulacyjny":
+        
+        nazwy_pozycji = [
+            'Przychody netto ze sprzedaży produktów, towarów i materiałów, w tym:',		
+            '-  od jednostek powiązanych',		
+            'Przychody netto ze sprzedaży  produktów',		
+            'Przychody netto ze sprzedaży towarów i materiałów',		
+            'Koszty sprzedanych produktów, towarów i materiałów, w tym:',		
+            '-  jednostkom powiązanym',		
+            'Koszt wytworzenia  sprzedanych produktów',		
+            'Wartość sprzedanych towarów i materiałów',		
+            'Zysk (strata) brutto ze sprzedaży (A -  B)',		
+            'Koszty sprzedaży',		
+            'Koszty ogólnego zarządu',		
+            'Zysk (strata) ze sprzedaży (C -  D -  E)',		
+            'Pozostałe przychody operacyjne',		
+            'Zysk z tytułu rozchodu niefinansowych aktywów trwałych',		
+            'Dotacje',		
+            'Aktualizacja wartości aktywów niefinansowych',		
+            'Inne przychody operacyjne',		
+            'Pozostałe koszty operacyjne',		
+            'Strata z tytułu rozchodu  niefinansowych aktywów trwałych',		
+            'Aktualizacja  wartości aktywów niefinansowych',		
+            'Inne koszty operacyjne',		
+            'Zysk (strata) z działalności operacyjnej (F + G -  H)',		
+            'Przychody finansowe',		
+            'Dywidendy  i udziały w zyskach, w tym:',		
+            'a) od jednostek powiązanych, w tym:',		
+            '-  w których jednostka  posiada zaangażowanie  w kapitale',		
+            'b) od jednostek pozostałych, w tym:',		
+            '-  w których jednostka posiada zaangażowanie  w kapitale',		
+            'Odsetki, w tym:',		
+            '-  od jednostek powiązanych',		
+            'Zysk z tytułu rozchodu aktywów finansowych, w tym:',		
+            '-  w jednostkach powiązanych',		
+            'Aktualizacja  wartości aktywów finansowych',		
+            'Inne',		
+            'Koszty finansowe',		
+            'Odsetki, w tym:',		
+            '-  dla jednostek powiązanych',		
+            'Strata z tytułu rozchodu aktywów finansowych, w tym:',		
+            '-  w jednostkach  powiązanych',		
+            'Aktualizacja  wartości aktywów finansowych',		
+            'Inne',		
+            'Zysk (strata) brutto (I+J-K)',		
+            'Podatek dochodowy',		
+            'Pozostałe obowiązkowe zmniejszenia zysku (zwiększenia straty)',		
+            'Zysk (strata) netto (L-M-N)'		
+        ]
 
-        if rzis_method == "Mikro":
-            st.session_state.rw_method = "Mikro"
-            nazwy_pozycji = [
-                'Przychody podstawowej działalności operacyjnej',
-                '- zmiana stanu produktów (zwiększenie - wartość dodatnia, zmniejszenie - wartość ujemna)',
-                'Koszty podstawowej działalności operacyjnej',
-                'Amortyzacja',
-                'Zużycie materiałów i energii',
-                'Wynagrodzenia, ubezpieczenia społeczne i inne świadczenia',
-                'Pozostałe koszty',
-                'Pozostałe przychody i zyski, w tym:',
-                '- aktualizacja wartośći aktywów',
-                'Pozostałe koszty i straty, w tym:',
-                '- aktualizacja wartośći aktywów',
-                'Podatek dochodowy',
-                'Zysk/strata netto (A-B+C-D-E) (dla jednostek mikro, o których mowa w art.3 ust la pkt 1,2a,3, 4 i 5  oraz ust. 1b ustawy o rachunkowości)',
-                'Wynik finansowy netto ogółem',
-                'Nadwyżka przychodów nad kosztami (wartość dodatnia)',
-                'Nadwyżka kosztów nad przychodami (wartość ujemna)'
-            ]
-        if rzis_method == "Standardowy Kalkulacyjny":
-            st.session_state.rw_method = "Standardowy Kalkulacyjny"
-            nazwy_pozycji = [
-                'Przychody netto ze sprzedaży produktów, towarów i materiałów, w tym:',		
-                '-  od jednostek powiązanych',		
-                'Przychody netto ze sprzedaży  produktów',		
-                'Przychody netto ze sprzedaży towarów i materiałów',		
-                'Koszty sprzedanych produktów, towarów i materiałów, w tym:',		
-                '-  jednostkom powiązanym',		
-                'Koszt wytworzenia  sprzedanych produktów',		
-                'Wartość sprzedanych towarów i materiałów',		
-                'Zysk (strata) brutto ze sprzedaży (A -  B)',		
-                'Koszty sprzedaży',		
-                'Koszty ogólnego zarządu',		
-                'Zysk (strata) ze sprzedaży (C -  D -  E)',		
-                'Pozostałe przychody operacyjne',		
-                'Zysk z tytułu rozchodu niefinansowych aktywów trwałych',		
-                'Dotacje',		
-                'Aktualizacja wartości aktywów niefinansowych',		
-                'Inne przychody operacyjne',		
-                'Pozostałe koszty operacyjne',		
-                'Strata z tytułu rozchodu  niefinansowych aktywów trwałych',		
-                'Aktualizacja  wartości aktywów niefinansowych',		
-                'Inne koszty operacyjne',		
-                'Zysk (strata) z działalności operacyjnej (F + G -  H)',		
-                'Przychody finansowe',		
-                'Dywidendy  i udziały w zyskach, w tym:',		
-                'a) od jednostek powiązanych, w tym:',		
-                '-  w których jednostka  posiada zaangażowanie  w kapitale',		
-                'b) od jednostek pozostałych, w tym:',		
-                '-  w których jednostka posiada zaangażowanie  w kapitale',		
-                'Odsetki, w tym:',		
-                '-  od jednostek powiązanych',		
-                'Zysk z tytułu rozchodu aktywów finansowych, w tym:',		
-                '-  w jednostkach powiązanych',		
-                'Aktualizacja  wartości aktywów finansowych',		
-                'Inne',		
-                'Koszty finansowe',		
-                'Odsetki, w tym:',		
-                '-  dla jednostek powiązanych',		
-                'Strata z tytułu rozchodu aktywów finansowych, w tym:',		
-                '-  w jednostkach  powiązanych',		
-                'Aktualizacja  wartości aktywów finansowych',		
-                'Inne',		
-                'Zysk (strata) brutto (I+J-K)',		
-                'Podatek dochodowy',		
-                'Pozostałe obowiązkowe zmniejszenia zysku (zwiększenia straty)',		
-                'Zysk (strata) netto (L-M-N)'		
-            ]
+    if rzis_method == "Standardowy Porównawczy":
+        
 
-        if rzis_method == "Standardowy Porównawczy":
-            st.session_state.rw_method = "Standardowy Porównawczy"
-
-            nazwy_pozycji = [
+        nazwy_pozycji = [
+            # ... Twoja długa lista 'nazwy_pozycji' zostaje bez zmian ...
             'Przychody netto ze sprzedaży i zrównane z nimi, w tym:', 
             'od jednostek powiązanych', 
             'Przychody netto ze sprzedaży produktów', 
@@ -230,24 +327,21 @@ if is_logged_in == True and st.user.get("email_verified") and st.user.get("email
             'Podatek dochodowy', 
             'Pozostałe obowiązkowe zmniejszenia zysku (zwiększenia straty)', 
             'Zysk (strata) netto (I-J-K)'
-
         ]
 
+        with st.expander("Chcesz wczytać więcej okresów danych z pliku Excel?",icon='➕', expanded=len(istniejace_okresy)==0):
             uploaded_files = st.file_uploader(
-            "Wybierz pliki Excel (Rachunek Wyników)",
-            type=["xlsx", "xls"],
-            accept_multiple_files=True
-        )
+                "Wybierz pliki Excel (Rachunek Wyników)",
+                type=["xlsx", "xls"],
+                accept_multiple_files=True
+            )
 
             if uploaded_files:
                 if st.button("Konwertuj dane"):
                     modified_dfs = []
-
-                    # 1. Initialize progress bar
                     progress_bar = st.progress(0)
                     total_files = len(uploaded_files)
 
-                    # 2. Loop through uploaded files
                     for i, uploaded_file in enumerate(uploaded_files):
                         try:
                             df = pd.read_excel(uploaded_file)
@@ -256,31 +350,59 @@ if is_logged_in == True and st.user.get("email_verified") and st.user.get("email
                                 page="Wczytanie danych z rachunku wyników"
                             )
                             modified_dfs.append(modified_df)
-
                         except Exception as e:
                             st.warning(f"Niepoprawny plik excel: '{uploaded_file.name}'")
                             st.session_state.error_rw = 1
                             st.info('Proszę uzupełnić dane metodą znajdującą się poniżej.')
-                        # Update progress bar
+                        
                         progress_percentage = int(((i + 1) / total_files) * 100)
                         progress_bar.progress(progress_percentage)
                     
-                    # 3. Concatenate final DataFrame
                     if modified_dfs:
                         rw_concatenated_df = pd.concat(modified_dfs, ignore_index=True)
-                        #st.write("Przetworzony i połączony DataFrame:")
-                        #st.dataframe(rw_concatenated_df)
                         st.session_state.rw_concatenated_df = rw_concatenated_df
                         st.dataframe(rw_concatenated_df)
+
+                        # --- FILTROWANIE DANYCH PRZED WYSYŁKĄ DO BAZY ---
+                        try:
+                            df_to_send = rw_concatenated_df.copy()
+                            
+                            # Wymuszamy typ integer
+                            df_to_send['rok'] = df_to_send['rok'].astype(int)
+                            df_to_send['miesiąc'] = df_to_send['miesiąc'].astype(int)
+                            
+                            # Świeże pobranie z bazy (na wypadek zmian)
+                            res_sync = supabase.table("rzis_standard_porownawczy").select("rok, miesiąc").eq("user_id", current_user_id).execute()
+                            istniejace_okresy_v2 = {(int(row['rok']), int(row['miesiąc'])) for row in res_sync.data} if res_sync.data else set()
+
+                            # Sprawdzanie i filtrowanie nowych
+                            maska_nowe = df_to_send.apply(lambda row: (int(row['rok']), int(row['miesiąc'])) not in istniejace_okresy_v2, axis=1)
+                            
+                            df_nowe = df_to_send[maska_nowe].copy()
+                            df_odrzucone = df_to_send[~maska_nowe]
+
+                            # Komunikat o pominiętych
+                            if not df_odrzucone.empty:
+                                unikalne_odrzucone = df_odrzucone[['rok', 'miesiąc']].drop_duplicates()
+                                tagi_odrzuconych = [f"{int(m):02d}/{int(r)}" for r, m in zip(unikalne_odrzucone['rok'], unikalne_odrzucone['miesiąc'])]
+                                st.warning(f"⚠️ Pominięto dane z: {', '.join(tagi_odrzuconych)} (już istnieją w bazie).")
+
+                            # Wysyłka do bazy
+                            if not df_nowe.empty:
+                                df_nowe['user_id'] = current_user_id
+                                records = df_nowe.to_dict('records')
+                                supabase.table("rzis_standard_porownawczy").insert(records).execute()
+                                
+                            
+
+                        except Exception as e:
+                            st.error(f"Błąd podczas zapisu do bazy: {e}")
 
                     if st.session_state.error_rw == 0:
                         st.success("Przetwarzanie zakończone! Możesz już przejść do Analizy :)")
                         st.write('')
-                        st.info('Chcesz zmienić dane, wkradł się jakiś błąd? Odśwież strone i wprowadź je ręcznie.')
-                        st.write('')
-            
 
-        st.subheader("Uzupełnianie danych finansowych")
+    with st.expander("Uzupełnianie danych finansowych",icon='➕'):
 
         # 🔁 Inicjalizacja danych w session_state
         if "df" not in st.session_state:
@@ -342,21 +464,79 @@ if is_logged_in == True and st.user.get("email_verified") and st.user.get("email
 
         # Przycisk do zatwierdzenia danych
         # Przycisk do zatwierdzenia danych
+        # Przycisk do zatwierdzenia danych i nadania dat
         if st.session_state.get("df") is not None:
-            if st.button("Zatwierdź dane"):
-                if st.session_state.rw_method == 'Standardowy Porównawczy':
-                    # Wywołanie funkcji transformującej
-                    st.session_state.rw_df = transform_rw(st.session_state.df.copy())
-                        
-                else:
-                    st.session_state.rw_df = st.session_state.df.copy()
-                st.success("Dane zostały zatwierdzone!")
+            
+            st.divider()
+            st.subheader("📅 Przypisz daty do wczytanych okresów")
+            st.info("Aby baza danych mogła śledzić historię i unikać duplikatów, wskaż z jakiego roku i miesiąca pochodzą poszczególne kolumny z kwotami.")
+            
+            
+            cols_per_row = 4
+            rows = math.ceil(st.session_state.liczba_okresow_rzis / cols_per_row)
+            okresy_daty = []
+            
+            for r in range(rows):
+                kolumny_ui = st.columns(cols_per_row)
+                for c in range(cols_per_row):
+                    idx = r * cols_per_row + c
+                    if idx < st.session_state.liczba_okresow_rzis:
+                        with kolumny_ui[c]:
+                            st.write(f"**Kwota {idx+1}**")
+                            rok = st.number_input("Rok", min_value=2000, max_value=2050, value=datetime.now().year, key=f"r_rw_{idx}")
+                            miesiac = st.number_input("Miesiąc", min_value=1, max_value=12, value=datetime.now().month, key=f"m_rw_{idx}")
+                            okresy_daty.append((rok, miesiac))
+
+            st.write("")
+            if st.button("Zatwierdź i wyślij do bazy"):
+                df_manual = st.session_state.df.copy()
+                melted_rows = []
                 
+                # Transformacja kolumn Kwota na bazodanowy format
+                for i, (r, m) in enumerate(okresy_daty):
+                    kwota_col = f"Kwota {i+1}"
+                    if kwota_col in df_manual.columns:
+                        temp_df = df_manual[["Nazwa Pozycji", kwota_col]].copy()
+                        temp_df.rename(columns={"Nazwa Pozycji": "Longest String", kwota_col: "Value"}, inplace=True)
+                        temp_df["rok"] = r
+                        temp_df["miesiąc"] = m
+                        melted_rows.append(temp_df)
+                
+                final_df = pd.concat(melted_rows, ignore_index=True)
+                
+                # WYSYŁKA DO BAZY
+                try:
+                    tabela_docelowa = mapa_tabel.get(st.session_state.rw_method, 'rzis_standard_porownawczy')
+                    final_df['user_id'] = current_user_id
+                    
+                    # Świeże pobranie w celu sprawdzenia duplikatów
+                    res_sync = supabase.table(tabela_docelowa).select("rok, miesiąc").eq("user_id", current_user_id).execute()
+                    istniejace_okresy_v2 = {(int(row['rok']), int(row['miesiąc'])) for row in res_sync.data} if res_sync.data else set()
 
+                    maska_nowe = final_df.apply(lambda row: (int(row['rok']), int(row['miesiąc'])) not in istniejace_okresy_v2, axis=1)
+                    
+                    df_nowe = final_df[maska_nowe].copy()
+                    df_odrzucone = final_df[~maska_nowe]
 
-    if __name__ == "__main__":
-        main()
-elif is_logged_in == True and st.user.get("email_verified") and st.user.get("email") not in emails_list:
-        st.warning("Twoje konto nie ma dostępu do tej aplikacji :/")
-else:
-    st.info("Zaloguj się na konto google które ma dostęp do tej aplikacji.")
+                    if "flash_messages" not in st.session_state: st.session_state.flash_messages = []
+
+                    if not df_odrzucone.empty:
+                        unikalne_odrzucone = df_odrzucone[['rok', 'miesiąc']].drop_duplicates()
+                        tagi_odrzuconych = [f"{int(m):02d}/{int(r)}" for r, m in zip(unikalne_odrzucone['rok'], unikalne_odrzucone['miesiąc'])]
+                        st.session_state.flash_messages.append({'type': 'warning', 'text': f"⚠️ Pominięto dane z: {', '.join(tagi_odrzuconych)} (już istnieją w bazie)."})
+
+                    if not df_nowe.empty:
+                        records = df_nowe.to_dict('records')
+                        supabase.table(tabela_docelowa).insert(records).execute()
+                        st.session_state.flash_messages.append({'type': 'success', 'text': f"✅ Dodano nowe rekordy do bazy ({len(df_nowe)} wierszy)."})
+                    else:
+                        st.session_state.flash_messages.append({'type': 'info', 'text': "Wszystkie zaznaczone okresy są już w bazie."})
+
+                    st.rerun()
+
+                except Exception as e:
+                    st.error(f"Błąd podczas zapisu do bazy: {e}")
+
+if __name__ == "__main__":
+    main()
+
