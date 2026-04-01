@@ -142,22 +142,28 @@ def main():
             return df.sort_values('time')
         
         df0 = preprocess_df1(df0)
-            
-    
-                    
-        # Ensure the 'miesiąc' column is integer
         df0['miesiąc'] = df0['miesiąc'].astype(int)
         df0['Value'] = df0['Value'].astype(float)
+        
+        # --- BEZPIECZNA FUNKCJA POBIERANIA WARTOŚCI ---
+        # 1. Gwarantuje, że nie będzie błędu 'Series to float' na serwerze (.sum())
+        # 2. Zawsze zwraca liczbę (0.0), nawet jeśli w bazie nie ma danej pozycji dla tego miesiąca
+        def get_safe_val(df_local, label, ap_filter=None):
+            if df_local is None or df_local.empty:
+                return 0.0
+            if ap_filter:
+                s = df_local[(df_local['Longest String'] == label) & (df_local['a/p'] == ap_filter)]['Value']
+            else:
+                s = df_local[df_local['Longest String'] == label]['Value']
+            return float(s.sum()) if not s.empty else 0.0
+
         if 'time' in df0.columns:
-                # Najnowszy okres
-                latest_data = df0.loc[df0['time'].idxmax()]
-                
-                # Dane tylko z najnowszego okresu
-                latest_dataframe = df0[df0['time'] == latest_data['time']]
+            # Najnowszy okres do wskaźników końcowych
+            latest_data = df0.loc[df0['time'].idxmax()]
+            latest_dataframe = df0[df0['time'] == latest_data['time']]
 
         # -------------------------------------
-        # WSKAŹNIKI: ZYSK NETTO, KAPITAŁ WŁASNY, ROE, ROA, etc.
-        # Filtr for Zysk (strata) netto
+        # WSKAŹNIKI OGÓLNE: ZYSK NETTO, KAPITAŁ WŁASNY, ROE, ROA, etc.
         zysk_netto = df0[df0['Longest String'] == 'Zysk (strata) netto'].copy()
         kapital_wlasny = df0[df0['Longest String'] == 'Kapitał (fundusz) własny'].copy()
 
@@ -167,9 +173,8 @@ def main():
             on='time',
             suffixes=('_zysk', '_kapital')
         )
-        merged_df['ROE'] = merged_df['Value_zysk'] / merged_df['Value_kapital']
+        merged_df['ROE'] = merged_df['Value_zysk'] / merged_df['Value_kapital'].replace(0, np.nan)
 
-        # Filtr for Aktywa (Suma)
         aktywa_ogolem = df0[(df0['a/p'] == 'Aktywa') & (df0['Longest String'] == 'Suma')].copy()
         merged_roa = pd.merge(
             zysk_netto[['time','Value']],
@@ -177,26 +182,21 @@ def main():
             on='time',
             suffixes=('_zysk','_aktywa')
         )
-        merged_roa['ROA'] = merged_roa['Value_zysk'] / merged_roa['Value_aktywa']
+        merged_roa['ROA'] = merged_roa['Value_zysk'] / merged_roa['Value_aktywa'].replace(0, np.nan)
 
-        # Layout
+        # Layout Górny
         c0, c1 = st.columns([2,5])
         with c0:
             st.metric("#### Średni Wskaźnik ROE", f"{merged_df['ROE'].mean():.2f}")
             st.metric("#### Średni Wskaźnik ROA", f"{merged_roa['ROA'].mean():.2f}")
 
         with c1:
-            # Show bar chart of Suma for a/p over time
             filtered_df = df0[df0['Longest String'].isin(['Suma'])].copy()
             filtered_df['Abs_Value'] = filtered_df['Value'].abs()
             filtered_df['Is_Negative'] = filtered_df['Value'] < 0
 
             fig = px.bar(
-                filtered_df,
-                x='time',
-                y='Value',
-                color='a/p',
-                barmode='group',
+                filtered_df, x='time', y='Value', color='a/p', barmode='group',
                 title='Suma Aktywów i Pasywów na przestrzeni czasu',
                 text=filtered_df['Value'].apply(lambda x: f"{x:.2f}" if x >=0 else f"-{abs(x):.2f}")
             )
@@ -205,387 +205,249 @@ def main():
 
         # Additional tabs
         tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs([
-            "Bieżąca Płynność",
-            "Kapitał Własny",
-            "ROE",
-            "Wskaźniki zyskowności",
-            "Wskaźniki zadłużenia",
-            "Wskaźniki płynności",
-            "Struktura aktywów obrotowych"
+            "Bieżąca Płynność", "Kapitał Własny", "ROE", "Wskaźniki zyskowności",
+            "Wskaźniki zadłużenia", "Wskaźniki płynności", "Struktura aktywów obrotowych"
         ])
 
-        # --------------------- Tab 2: Kapitał Własny
         with tab2:
-            kapital_filtered_df = df0[
-                (df0['a/p'] == 'Pasywa') &
-                (df0['Longest String'] == 'Kapitał (fundusz) własny')
-            ].copy()
+            kapital_filtered_df = df0[(df0['a/p'] == 'Pasywa') & (df0['Longest String'] == 'Kapitał (fundusz) własny')].copy()
             kapital_filtered_df['Abs_Value'] = kapital_filtered_df['Value'].abs()
             kapital_filtered_df['Is_Negative'] = kapital_filtered_df['Value'] < 0
 
             fig_1 = px.bar(
-                kapital_filtered_df,
-                x='time',
-                y='Value',
-                barmode='group',
-                title='Kapitał własny na przestrzeni czasu',
-                color='a/p',
+                kapital_filtered_df, x='time', y='Value', barmode='group',
+                title='Kapitał własny na przestrzeni czasu', color='a/p',
                 text=kapital_filtered_df['Value'].apply(lambda x: f"{x:.2f}" if x>=0 else f"-{abs(x):.2f}")
             )
             fig_1.update_layout(yaxis_title='Wartość', xaxis_title='Okres',showlegend=False)
-            fig_1.update_traces(
-                marker_color=kapital_filtered_df['Is_Negative'].map({True: 'red', False: '#89CFF0'}),
-                textposition='outside'
-            )
+            fig_1.update_traces(marker_color=kapital_filtered_df['Is_Negative'].map({True: 'red', False: '#89CFF0'}), textposition='outside')
             st.plotly_chart(fig_1)
 
-        # --------------------- Tab 1: Bieżąca Płynność Finansowa
         with tab1:
             aktywa_obrotowe = df0[df0['Longest String'] == 'Aktywa obrotowe'].copy()
             zobowiazania_krotko = df0[df0['Longest String'] == 'Zobowiązania krótkoterminowe'].copy()
 
             if not aktywa_obrotowe.empty and not zobowiazania_krotko.empty:
                 merged_df2 = pd.merge(
-                    aktywa_obrotowe[['time', 'Value']],
-                    zobowiazania_krotko[['time', 'Value']],
-                    on='time',
-                    suffixes=('_aktywa', '_zobowiazania')
+                    aktywa_obrotowe[['time', 'Value']], zobowiazania_krotko[['time', 'Value']],
+                    on='time', suffixes=('_aktywa', '_zobowiazania')
                 )
-                merged_df2['wskaznik_plynnosci'] = merged_df2['Value_aktywa'] / merged_df2['Value_zobowiazania']
+                merged_df2['wskaznik_plynnosci'] = merged_df2['Value_aktywa'] / merged_df2['Value_zobowiazania'].replace(0, np.nan)
 
                 fig = px.line(
-                    merged_df2,
-                    x='time',
-                    y='wskaznik_plynnosci',
-                    title='Wskaźnik Bieżącej Płynności Finansowej',
-                    markers=True,
-                    line_shape='linear',
-                    color_discrete_sequence=['darkgreen']
+                    merged_df2, x='time', y='wskaznik_plynnosci',
+                    title='Wskaźnik Bieżącej Płynności Finansowej', markers=True,
+                    line_shape='linear', color_discrete_sequence=['darkgreen']
                 )
                 fig.update_layout(yaxis_title='Wskaźnik Płynności', xaxis_title='Okres')
                 st.plotly_chart(fig)
             else:
                 st.info("Brak danych o Aktywach Obrotowych lub Zobowiązaniach krótkoterminowych.")
 
-        # --------------------- Tab 3: ROE
         with tab3:
-            # Reuse merged_df from above
             fig = px.line(
-                merged_df,
-                x='time',
-                y='ROE',
-                title='Wskaźnik ROE na przestrzeni miesięcy',
-                markers=True,
-                line_shape='linear',
-                color_discrete_sequence=['darkgreen']
+                merged_df, x='time', y='ROE', title='Wskaźnik ROE na przestrzeni miesięcy',
+                markers=True, line_shape='linear', color_discrete_sequence=['darkgreen']
             )
             fig.update_layout(yaxis_tickformat='%',xaxis_title='Okres')
             st.plotly_chart(fig)
 
-        # --------------------- Tab 4: Wskaźniki zyskowności
+        # --- WSPÓLNA LISTA DAT DLA TABÓW (Chronologicznie i pełny Rok-Miesiąc, co naprawia nakładanie się lat!) ---
+        dostepne_daty_tab = df0['time'].dt.strftime('%Y-%m').sort_values(ascending=False).unique().tolist()
+
         # --------------------- Tab 4: Wskaźniki zyskowności
         with tab4:
-            chosen_month_2 = st.selectbox("Wybierz okres - zyskowność", sorted(df0["miesiąc"].unique()))
+            chosen_date_4 = st.selectbox("Wybierz okres - zyskowność", dostepne_daty_tab, key="tab4_date")
+            idx_4 = dostepne_daty_tab.index(chosen_date_4)
+            prev_date_4 = dostepne_daty_tab[idx_4 + 1] if idx_4 + 1 < len(dostepne_daty_tab) else None
             
-            # --- FUNKCJA OBLICZENIOWA ---
-            def calculate_profitability_ratios(df):
-                if df.empty:
-                    return None
-                try:
-                    zysk_net = df[df['Longest String'] == "Zysk (strata) netto"]['Value'].values[0]
-                    kapital = df[df['Longest String'] == 'Kapitał (fundusz) własny']['Value'].values[0]
-                    # Używamy sumy aktywów z odpowiednim oznaczeniem a/p
-                    aktywa = df[(df['Longest String'] == "Suma") & (df['a/p'] == 'Aktywa')]['Value'].values[0]
+            def calculate_profitability_ratios(df_loc):
+                if df_loc.empty: return None
+                zysk_net = get_safe_val(df_loc, "Zysk (strata) netto")
+                kapital = get_safe_val(df_loc, 'Kapitał (fundusz) własny')
+                aktywa = get_safe_val(df_loc, "Suma", ap_filter='Aktywa')
 
-                    # 1. Zmodyfikowany ROE
-                    if (kapital - zysk_net) != 0:
-                        roe_mod = zysk_net / (kapital - zysk_net)
-                    else:
-                        roe_mod = 0.0
+                roe_mod = zysk_net / (kapital - zysk_net) if (kapital - zysk_net) != 0 else 0.0
+                roa = zysk_net / aktywa if aktywa != 0 else 0.0
+                roe = zysk_net / kapital if kapital != 0 else 0.0
 
-                    # 2. ROA (Stopa zwrotu z aktywów)
-                    roa = zysk_net / aktywa if aktywa != 0 else 0
-                    
-                    # 3. ROE (Stopa zwrotu z kapitału własnego)
-                    roe = zysk_net / kapital if kapital != 0 else 0
+                return {"roe_mod": roe_mod, "roa": roa, "roe": roe}
 
-                    return {"roe_mod": roe_mod, "roa": roa, "roe": roe}
-                except:
-                    return None
-
-            # --- POBIERANIE DANYCH ---
-            wskaznik_df = df0[df0["miesiąc"] == chosen_month_2].copy()
+            wskaznik_df = df0[df0['time'].dt.strftime('%Y-%m') == chosen_date_4].copy()
             current_prof = calculate_profitability_ratios(wskaznik_df)
 
-            prev_month_2 = chosen_month_2 - 1
-            prev_df_2 = df0[df0["miesiąc"] == prev_month_2].copy()
+            prev_df_2 = df0[df0['time'].dt.strftime('%Y-%m') == prev_date_4].copy() if prev_date_4 else pd.DataFrame()
             previous_prof = calculate_profitability_ratios(prev_df_2)
 
             if current_prof:
                 k0, k1, k2 = st.columns([2,2,2])
-
-                def get_prof_delta(key):
-                    if previous_prof:
-                        return current_prof[key] - previous_prof[key]
-                    return None
+                def get_prof_delta(key): return current_prof[key] - previous_prof[key] if previous_prof else None
 
                 with k0:
                     d = get_prof_delta("roe_mod")
-                    # Wykorzystujemy formatowanie procentowe .1% bezpośrednio w metric
-                    st.metric("#### Zmodyfikowany Wskaźnik ROE", 
-                            f"{current_prof['roe_mod']:.1%}", 
-                            delta=f"{d:.1%}" if d is not None else None)
+                    st.metric("#### Zmodyfikowany Wskaźnik ROE", f"{current_prof['roe_mod']:.1%}", delta=f"{d:.1%}" if d is not None else None)
                     st.markdown(f"<font color='purple'>**Optymalna wartość:** 10%-20%</font>", unsafe_allow_html=True)
-
                 with k1:
                     d = get_prof_delta("roa")
-                    st.metric("#### Stopa zwrotu z aktywów (ROA)", 
-                            f"{current_prof['roa']*100:.1f}%", 
-                            delta=f"{d*100:.1f}%" if d is not None else None)
+                    st.metric("#### Stopa zwrotu z aktywów (ROA)", f"{current_prof['roa']*100:.1f}%", delta=f"{d*100:.1f}%" if d is not None else None)
                     st.markdown(f"<font color='purple'>**Optymalna wartość:** 5% - 10%</font>", unsafe_allow_html=True)
-
                 with k2:
                     d = get_prof_delta("roe")
-                    st.metric("#### Stopa zwrotu z kapitału (ROE)", 
-                            f"{current_prof['roe']*100:.1f}%", 
-                            delta=f"{d*100:.1f}%" if d is not None else None)
+                    st.metric("#### Stopa zwrotu z kapitału (ROE)", f"{current_prof['roe']*100:.1f}%", delta=f"{d*100:.1f}%" if d is not None else None)
                     st.markdown(f"<font color='purple'>**Optymalna wartość:** 10% - 20%</font>", unsafe_allow_html=True)
             else:
                 st.warning("Brak danych do obliczenia wskaźników zyskowności.")
-        # --------------------- Tab 5: Wskaźniki zadłużenia
+
         # --------------------- Tab 5: Wskaźniki zadłużenia
         with tab5:
-            chosen_month_1 = st.selectbox("Wybierz okres - zadłużenie", sorted(df0["miesiąc"].unique()))
+            chosen_date_5 = st.selectbox("Wybierz okres - zadłużenie", dostepne_daty_tab, key="tab5_date")
+            idx_5 = dostepne_daty_tab.index(chosen_date_5)
+            prev_date_5 = dostepne_daty_tab[idx_5 + 1] if idx_5 + 1 < len(dostepne_daty_tab) else None
             
-            # --- FUNKCJA OBLICZENIOWA ---
-            def calculate_debt_ratios(df):
-                if df.empty:
-                    return None
-                try:
-                    zob_i_rez = df[df['Longest String'] == "Zobowiązania i rezerwy na zobowiązania"]['Value'].values[0]
-                    pasywa = df[(df['Longest String'] == "Suma") & (df['a/p'] == 'Pasywa')]['Value'].values[0]
-                    akt_trwale = df[df['Longest String'] == "Aktywa trwałe"]['Value'].values[0]
-                    zysk_net = df[df['Longest String'] == "Zysk (strata) netto"]['Value'].values[0]
-                    kapital = df[df['Longest String'] == 'Kapitał (fundusz) własny']['Value'].values[0]
-                    zob_dl = df[df['Longest String'] == "Zobowiązania długoterminowe"]['Value'].values[0]
-                    zob_kr = df[df['Longest String'] == "Zobowiązania krótkoterminowe"]['Value'].values[0]
+            def calculate_debt_ratios(df_loc):
+                if df_loc.empty: return None
+                zob_i_rez = get_safe_val(df_loc, "Zobowiązania i rezerwy na zobowiązania")
+                pasywa = get_safe_val(df_loc, "Suma", ap_filter='Pasywa')
+                akt_trwale = get_safe_val(df_loc, "Aktywa trwałe")
+                zysk_net = get_safe_val(df_loc, "Zysk (strata) netto")
+                kapital = get_safe_val(df_loc, 'Kapitał (fundusz) własny')
+                zob_dl = get_safe_val(df_loc, "Zobowiązania długoterminowe")
+                zob_kr = get_safe_val(df_loc, "Zobowiązania krótkoterminowe")
 
-                    # 1. Wskaźnik finansowania aktywów trwałych kapitałem własnym
-                    if (kapital - zysk_net) != 0:
-                        fatkw = akt_trwale / (kapital - zysk_net)
-                    else:
-                        fatkw = 0.0
+                fatkw = akt_trwale / (kapital - zysk_net) if (kapital - zysk_net) != 0 else 0.0
+                stopa_zadz = zob_i_rez / pasywa if pasywa != 0 else 0.0
+                u_dl = zob_dl / pasywa if pasywa != 0 else 0.0
+                u_kr = zob_kr / pasywa if pasywa != 0 else 0.0
 
-                    # 2. Stopa zadłużenia
-                    stopa_zadz = zob_i_rez / pasywa if pasywa != 0 else 0
-                    
-                    # 3. Udział zobowiązań długoterminowych
-                    u_dl = zob_dl / pasywa if pasywa != 0 else 0
-                    
-                    # 4. Udział zobowiązań krótkoterminowych
-                    u_kr = zob_kr / pasywa if pasywa != 0 else 0
+                return {"fatkw": fatkw, "stopa_zadz": stopa_zadz, "u_dl": u_dl, "u_kr": u_kr}
 
-                    return {"fatkw": fatkw, "stopa_zadz": stopa_zadz, "u_dl": u_dl, "u_kr": u_kr}
-                except:
-                    return None
-
-            # --- POBIERANIE DANYCH ---
-            wskaznik_df = df0[df0["miesiąc"] == chosen_month_1].copy()
+            wskaznik_df = df0[df0['time'].dt.strftime('%Y-%m') == chosen_date_5].copy()
             current_debt = calculate_debt_ratios(wskaznik_df)
 
-            prev_month_1 = chosen_month_1 - 1
-            prev_df_1 = df0[df0["miesiąc"] == prev_month_1].copy()
-            previous_debt = calculate_debt_ratios(prev_df_1)
+            prev_df_5 = df0[df0['time'].dt.strftime('%Y-%m') == prev_date_5].copy() if prev_date_5 else pd.DataFrame()
+            previous_debt = calculate_debt_ratios(prev_df_5)
 
             if current_debt:
                 k0, k1, k2, k3 = st.columns([2,2,2,2])
-
-                def get_debt_delta(key):
-                    if previous_debt:
-                        return current_debt[key] - previous_debt[key]
-                    return None
+                def get_debt_delta(key): return current_debt[key] - previous_debt[key] if previous_debt else None
 
                 with k0:
                     d = get_debt_delta("fatkw")
-                    st.metric("#### Finansowanie aktywów trwałych kw", 
-                            f"{current_debt['fatkw']:.2f}", 
-                            delta=f"{d:.2f}" if d is not None else None)
+                    st.metric("#### Finansowanie aktywów trwałych kw", f"{current_debt['fatkw']:.2f}", delta=f"{d:.2f}" if d is not None else None)
                     st.markdown("<font color='purple'>**Optymalna wartość:** >1</font>", unsafe_allow_html=True)
-
                 with k1:
                     d = get_debt_delta("stopa_zadz")
-                    # Tu używamy inverse, bo wzrost zadłużenia jest negatywny
-                    st.metric("#### Stopa Zadłużenia", 
-                            f"{current_debt['stopa_zadz']*100:.2f}%", 
-                            delta=f"{d*100:.2f}%" if d is not None else None,
-                            delta_color="inverse")
+                    st.metric("#### Stopa Zadłużenia", f"{current_debt['stopa_zadz']*100:.2f}%", delta=f"{d*100:.2f}%" if d is not None else None, delta_color="inverse")
                     st.markdown("<font color='purple'>**Optymalna wartość:** 50%-70%</font>", unsafe_allow_html=True)
-
                 with k2:
                     d = get_debt_delta("u_dl")
-                    st.metric("#### Udział zob. długoterminowych", 
-                            f"{current_debt['u_dl']*100:.2f}%", 
-                            delta=f"{d*100:.2f}%" if d is not None else None,
-                            delta_color="inverse")
+                    st.metric("#### Udział zob. długoterminowych", f"{current_debt['u_dl']*100:.2f}%", delta=f"{d*100:.2f}%" if d is not None else None, delta_color="inverse")
                     st.markdown("<font color='purple'>**Optymalna wartość:** 30%-50%</font>", unsafe_allow_html=True)
-
                 with k3:
                     d = get_debt_delta("u_kr")
-                    st.metric("#### Udział zob. krótkoterminowych", 
-                            f"{current_debt['u_kr']*100:.2f}%", 
-                            delta=f"{d*100:.2f}%" if d is not None else None,
-                            delta_color="inverse")
+                    st.metric("#### Udział zob. krótkoterminowych", f"{current_debt['u_kr']*100:.2f}%", delta=f"{d*100:.2f}%" if d is not None else None, delta_color="inverse")
                     st.markdown("<font color='purple'>**Optymalna wartość:** 20%-40%</font>", unsafe_allow_html=True)
             else:
                 st.warning("Brak danych do obliczenia wskaźników zadłużenia.")
+
         # --------------------- Tab 6: Wskaźniki płynności
         with tab6:
-            chosen_month = st.selectbox("Wybierz okres - płynność", sorted(df0["miesiąc"].unique()))
+            chosen_date_6 = st.selectbox("Wybierz okres - płynność", dostepne_daty_tab, key="tab6_date")
+            idx_6 = dostepne_daty_tab.index(chosen_date_6)
+            prev_date_6 = dostepne_daty_tab[idx_6 + 1] if idx_6 + 1 < len(dostepne_daty_tab) else None
             
-            # --- DANE DLA OBECNEGO MIESIĄCA ---
-            wskaznik_df = df0[df0["miesiąc"] == chosen_month].copy()
-            
-            # Funkcja pomocnicza, aby nie powtarzać kodu dla każdego miesiąca
-            def calculate_ratios(df):
-                if df.empty:
-                    return None
-                try:
-                    zob_kr = df[df['Longest String'] == "Zobowiązania krótkoterminowe"]['Value'].values[0]
-                    akt_ob = df[df['Longest String'] == "Aktywa obrotowe"]['Value'].values[0]
-                    krm_val = df[df['Longest String'] == "Krótkoterminowe rozliczenia międzyokresowe"]['Value'].values[0]
-                    zap = df[df['Longest String'] == "Zapasy"]['Value'].values[0]
-                    inw_kr = df[df['Longest String'] == "Inwestycje krótkoterminowe"]['Value'].values[0]
-                    
-                    zob_dos = df[df['Longest String'] == "z tytułu dostaw i usług, o okresie wymagalności:"]['Value'].sum()
-                    nal_dos = df[df['Longest String'] == "z tytułu dostaw i usług, o okresie spłaty:"]['Value'].sum()
-                    
-                    # Obliczenia wskaźników
-                    r1 = akt_ob / zob_kr if zob_kr != 0 else 0
-                    r2 = (akt_ob - zap - krm_val) / zob_kr if zob_kr != 0 else 0
-                    r3 = inw_kr / zob_kr if zob_kr != 0 else 0
-                    r4 = nal_dos / zob_dos if zob_dos != 0 else 0
-                    
-                    return {"r1": r1, "r2": r2, "r3": r3, "r4": r4}
-                except:
-                    return None
+            def calculate_ratios(df_loc):
+                if df_loc.empty: return None
+                zob_kr = get_safe_val(df_loc, "Zobowiązania krótkoterminowe")
+                akt_ob = get_safe_val(df_loc, "Aktywa obrotowe")
+                krm_val = get_safe_val(df_loc, "Krótkoterminowe rozliczenia międzyokresowe")
+                zap = get_safe_val(df_loc, "Zapasy")
+                inw_kr = get_safe_val(df_loc, "Inwestycje krótkoterminowe")
+                
+                zob_dos = get_safe_val(df_loc, "z tytułu dostaw i usług, o okresie wymagalności:")
+                nal_dos = get_safe_val(df_loc, "z tytułu dostaw i usług, o okresie spłaty:")
+                
+                r1 = akt_ob / zob_kr if zob_kr != 0 else 0.0
+                r2 = (akt_ob - zap - krm_val) / zob_kr if zob_kr != 0 else 0.0
+                r3 = inw_kr / zob_kr if zob_kr != 0 else 0.0
+                r4 = nal_dos / zob_dos if zob_dos != 0 else 0.0
+                
+                return {"r1": r1, "r2": r2, "r3": r3, "r4": r4}
 
-            # Obliczamy wyniki dla obecnego i poprzedniego miesiąca
+            wskaznik_df = df0[df0['time'].dt.strftime('%Y-%m') == chosen_date_6].copy()
             current_results = calculate_ratios(wskaznik_df)
             
-            previous_month = chosen_month - 1
-            wskaznik_df_prev = df0[df0["miesiąc"] == previous_month].copy()
-            previous_results = calculate_ratios(wskaznik_df_prev)
+            prev_df_6 = df0[df0['time'].dt.strftime('%Y-%m') == prev_date_6].copy() if prev_date_6 else pd.DataFrame()
+            previous_results = calculate_ratios(prev_df_6)
 
             if current_results:
                 z1, z2, z3, z4 = st.columns([2,2,2,2])
-                
-                # Funkcja do generowania delty
-                def get_delta(key):
-                    if previous_results:
-                        return current_results[key] - previous_results[key]
-                    return None
+                def get_delta(key): return current_results[key] - previous_results[key] if previous_results else None
 
                 with z1:
                     delta = get_delta("r1")
-                    st.metric("#### Wskaźnik płynności bieżącej", 
-                            f"{current_results['r1']:.2f}", 
-                            delta=f"{delta:.2f}" if delta is not None else None)
+                    st.metric("#### Wskaźnik płynności bieżącej", f"{current_results['r1']:.2f}", delta=f"{delta:.2f}" if delta is not None else None)
                     st.markdown("<font color='purple'>**Optymalna wartość:** 1,5 - 2,5</font>", unsafe_allow_html=True)
-
                 with z2:
                     delta = get_delta("r2")
-                    st.metric("#### Wskaźnik płynności szybkiej", 
-                            f"{current_results['r2']:.2f}", 
-                            delta=f"{delta:.2f}" if delta is not None else None)
+                    st.metric("#### Wskaźnik płynności szybkiej", f"{current_results['r2']:.2f}", delta=f"{delta:.2f}" if delta is not None else None)
                     st.markdown("<font color='purple'>**Optymalna wartość:** 1,0 - 1,5</font>", unsafe_allow_html=True)
-
                 with z3:
                     delta = get_delta("r3")
-                    st.metric("#### Wskaźnik podwyższonej płynności", 
-                            f"{current_results['r3']:.2f}", 
-                            delta=f"{delta:.2f}" if delta is not None else None)
+                    st.metric("#### Wskaźnik podwyższonej płynności", f"{current_results['r3']:.2f}", delta=f"{delta:.2f}" if delta is not None else None)
                     st.markdown("<font color='purple'>**Optymalna wartość:** >0,5</font>", unsafe_allow_html=True)
-
                 with z4:
                     delta = get_delta("r4")
-                    st.metric("#### Wskaźnik pokrycia zobowiązań należnościami", 
-                            f"{current_results['r4']:.2f}", 
-                            delta=f"{delta:.2f}" if delta is not None else None)
+                    st.metric("#### Wskaźnik pokrycia zobowiązań należnościami", f"{current_results['r4']:.2f}", delta=f"{delta:.2f}" if delta is not None else None)
                     st.markdown("<font color='purple'>**Optymalna wartość:** 1,0 - 1,5</font>", unsafe_allow_html=True)
             else:
                 st.warning("Brak wystarczających danych do obliczenia wskaźników dla tego miesiąca.")
 
-
-
         # --------------------- Tab 8: Struktura pozycji
         with tab7:
-            month_donut = st.selectbox("Struktura aktywów obrotowych (okres)", df0["time"].unique())
-            donut_df = df0[df0["time"] == month_donut].copy()
+            month_donut = st.selectbox("Struktura aktywów obrotowych (okres)", dostepne_daty_tab, key="tab7_date")
+            donut_df = df0[df0['time'].dt.strftime('%Y-%m') == month_donut].copy()
             struktura_filtered_df = donut_df[
                 (donut_df['a/p'] == 'Aktywa') &
                 (donut_df['Longest String'].isin([
-                    'Zapasy',
-                    'Należności krótkoterminowe',
-                    'Inwestycje krótkoterminowe',
-                    'Krótkoterminowe rozliczenia międzyokresowe'
+                    'Zapasy', 'Należności krótkoterminowe',
+                    'Inwestycje krótkoterminowe', 'Krótkoterminowe rozliczenia międzyokresowe'
                 ]))
             ]
             if not struktura_filtered_df.empty:
                 donut_fig = px.pie(
-                    struktura_filtered_df,
-                    names='Longest String',
-                    values='Value',
-                    hole=0.4,
-                    color_discrete_sequence=px.colors.sequential.RdBu,
+                    struktura_filtered_df, names='Longest String', values='Value',
+                    hole=0.4, color_discrete_sequence=px.colors.sequential.RdBu,
                     title='Struktura Aktywów Obrotowych'
                 )
-                donut_fig.update_layout(
-                    legend=dict(
-                        orientation="h",
-                        yanchor="middle",
-                        y=-0.2,
-                        xanchor="center",
-                        x=0.5
-                    )
-                )
+                donut_fig.update_layout(legend=dict(orientation="h", yanchor="middle", y=-0.2, xanchor="center", x=0.5))
                 st.plotly_chart(donut_fig)
             else:
                 st.warning("Brak danych do wyświetlenia dla wybranego okresu.")
 
-        # 1) Obliczone wskaźniki (dla najnowszego okresu), klucze po polsku:
-        # --- 1) METRYKI ZAKŁADKI TAB2 (Kapitał własny) i TAB3 (Płynność) oraz Tab1 średnie ROE/ROA
+        # --- SEKACJA EKSPORTU DO JSON I PODSUMOWANIA ---
         metrics = {
-            "średni_ROE": merged_df['ROE'].mean() if 'merged_df' in locals() else None,
-            "średni_ROA": merged_roa['ROA'].mean() if 'merged_roa' in locals() else None,
-            "płynność_bieżąca_ostatni_miesiąc": None,
-            "płynność_szybka_ostatni_miesiąc": None,
-            "płynność_podwyższona_ostatni_miesiąc": None,
-            "wskaźnik_pokrycia_zobowiązań_należnościami": None,
-            "zmodyfikowany_ROE_ostatni_miesiąc": None,
-            "stopa_zwrotu_ze_aktywow_ostatni_miesiąc": None,
-            "stopa_zwrotu_z_kapitału_ostatni_miesiąc": None,
-            "wskaźnik_finansowania_aktywow_trw_kap_własnym": None,
-            "stopa_zadłużenia_ostatni_miesiąc": None,
-            "udział_zobowiązań_długoterminowych_w_pasywach": None,
-            "udział_zobowiązań_krótkoterminowych_w_pasywach": None
+            "średni_ROE": merged_df['ROE'].mean() if 'merged_df' in locals() and not merged_df.empty else None,
+            "średni_ROA": merged_roa['ROA'].mean() if 'merged_roa' in locals() and not merged_roa.empty else None,
         }
 
-        # Zakładamy, że latest_dataframe istnieje i zawiera wiersze z ostatniego miesiąca
+        # Bezpieczne wyciąganie finalnych danych do eksportu i podsumowania z użyciem get_safe_val
         if 'latest_dataframe' in locals():
             ld = latest_dataframe
-            # płynności
-            AOB = float(ld[ld['Longest String']=="Aktywa obrotowe"]['Value'])
-            ZKR = float(ld[ld['Longest String']=="Zobowiązania krótkoterminowe"]['Value'])
-            ZAP = float(ld[ld['Longest String']=="Zapasy"]['Value'])
-            KRM = float(ld[ld['Longest String']=="Krótkoterminowe rozliczenia międzyokresowe"]['Value'])
-            INW = float(ld[ld['Longest String']=="Inwestycje krótkoterminowe"]['Value'])
-            ZDO = float(ld[ld['Longest String']=="z tytułu dostaw i usług, o okresie wymagalności:"]['Value'].sum())
-            NDO = float(ld[ld['Longest String']=="z tytułu dostaw i usług, o okresie spłaty:"]['Value'].sum())
-            # zyskowności
-            ZN = float(ld[ld['Longest String']=="Zysk (strata) netto"]['Value'])
-            KW = float(ld[ld['Longest String']=="Kapitał (fundusz) własny"]['Value'])
-            AK_TRW = float(ld[ld['Longest String']=="Aktywa trwałe"]['Value'])
-            # wskaźniki
+            
+            AOB = get_safe_val(ld, "Aktywa obrotowe")
+            ZKR = get_safe_val(ld, "Zobowiązania krótkoterminowe")
+            ZAP = get_safe_val(ld, "Zapasy")
+            KRM = get_safe_val(ld, "Krótkoterminowe rozliczenia międzyokresowe")
+            INW = get_safe_val(ld, "Inwestycje krótkoterminowe")
+            ZDO = get_safe_val(ld, "z tytułu dostaw i usług, o okresie wymagalności:")
+            NDO = get_safe_val(ld, "z tytułu dostaw i usług, o okresie spłaty:")
+            ZN = get_safe_val(ld, "Zysk (strata) netto")
+            KW = get_safe_val(ld, "Kapitał (fundusz) własny")
+            AK_TRW = get_safe_val(ld, "Aktywa trwałe")
+            PASYWA_SUMA = get_safe_val(ld, "Suma", ap_filter="Pasywa")
+            ZOB_DLUG = get_safe_val(ld, "Zobowiązania długoterminowe")
+
             metrics.update({
                 "płynność_bieżąca_ostatni_miesiąc": AOB / ZKR if ZKR else None,
                 "płynność_szybka_ostatni_miesiąc": (AOB - ZAP - KRM) / ZKR if ZKR else None,
@@ -595,145 +457,101 @@ def main():
                 "stopa_zwrotu_ze_aktywow_ostatni_miesiąc": ZN / AK_TRW if AK_TRW else None,
                 "stopa_zwrotu_z_kapitału_ostatni_miesiąc": ZN / KW if KW else None,
                 "wskaźnik_finansowania_aktywow_trw_kap_własnym": AK_TRW / (KW - ZN) if (KW - ZN) else None,
-                "stopa_zadłużenia_ostatni_miesiąc": ZDO / float(ld[(ld['Longest String']=="Suma") & (ld['a/p']=="Pasywa")]['Value']) if ZDO else None,
-                "udział_zobowiązań_długoterminowych_w_pasywach": float(ld[ld['Longest String']=="Zobowiązania długoterminowe"]['Value']) / float(ld[(ld['Longest String']=="Suma") & (ld['a/p']=="Pasywa")]['Value']) if ZDO else None,
-                "udział_zobowiązań_krótkoterminowych_w_pasywach": ZKR / float(ld[(ld['Longest String']=="Suma") & (ld['a/p']=="Pasywa")]['Value']) if ZKR else None
+                "stopa_zadłużenia_ostatni_miesiąc": ZDO / PASYWA_SUMA if PASYWA_SUMA else None,
+                "udział_zobowiązań_długoterminowych_w_pasywach": ZOB_DLUG / PASYWA_SUMA if PASYWA_SUMA else None,
+                "udział_zobowiązań_krótkoterminowych_w_pasywach": ZKR / PASYWA_SUMA if PASYWA_SUMA else None
             })
 
-        # 2) Surowe dane do wykresów:
-        #   - suma aktywów/pasywów w czasie
         filtered_sum = df0[df0['Longest String'] == 'Suma']
         charts = {
             "bar_suma_ap": {
-                "periods": filtered_sum['time'].tolist(),
+                "periods": filtered_sum['time'].dt.strftime('%Y-%m').tolist(),
                 "series": {
                     "Aktywa": filtered_sum[filtered_sum['a/p'] == 'Aktywa']['Value'].tolist(),
                     "Pasywa": filtered_sum[filtered_sum['a/p'] == 'Pasywa']['Value'].tolist()
                 }
             },
-            #   - kapitał własny w czasie
             "bar_kapital_wlasny": {
-                "periods": kapital_filtered_df['time'].tolist(),
+                "periods": kapital_filtered_df['time'].dt.strftime('%Y-%m').tolist(),
                 "values": kapital_filtered_df['Value'].tolist()
             },
-            #   - wskaźnik płynności bieżącej w czasie
             "line_plynnosc": {
-                "periods": merged_df2['time'].tolist() if 'merged_df2' in locals() else [],
+                "periods": merged_df2['time'].dt.strftime('%Y-%m').tolist() if 'merged_df2' in locals() else [],
                 "values": merged_df2['wskaznik_plynnosci'].tolist() if 'merged_df2' in locals() else []
             }
         }
 
         notes = 'a'
-        # 3) Dane historyczne dla ROE/ROA (jeśli istnieją serie)
         if 'merged_df' in locals() and 'merged_roa' in locals():
-            time_series = {
-                "ROE": {
-                    "periods": merged_df['time'].tolist(),
-                    "values": merged_df['ROE'].tolist()
-                },
-                "ROA": {
-                    "periods": merged_roa['time'].tolist(),
-                    "values": merged_roa['ROA'].tolist()
-                }
+            charts["timeseries_profitability"] = {
+                "ROE": {"periods": merged_df['time'].dt.strftime('%Y-%m').tolist(), "values": merged_df['ROE'].tolist()},
+                "ROA": {"periods": merged_roa['time'].dt.strftime('%Y-%m').tolist(), "values": merged_roa['ROA'].tolist()}
             }
-            charts["timeseries_profitability"] = time_series
 
-        # 4) Dodatkowe wskaźniki płynności w ostatnim miesiącu (jeśli są)
-        if 'zobowiazania_kr' in locals():
-            latest = latest_dataframe  # zakładamy, że jest defined
-            płynność_bieżąca = latest[latest['Longest String'] == 'Aktywa obrotowe']['Value'].values[0] / latest[latest['Longest String'] == 'Zobowiązania krótkoterminowe']['Value'].values[0]
-            płynność_szybka = (latest[latest['Longest String'] == 'Aktywa obrotowe']['Value'].values[0] - latest[latest['Longest String'] == 'Zapasy']['Value'].values[0] - latest[latest['Longest String'] == 'Krótkoterminowe rozliczenia międzyokresowe']['Value'].values[0]) / latest[latest['Longest String'] == 'Zobowiązania krótkoterminowe']['Value'].values[0]
-            płynność_podwyższona = latest[latest['Longest String'] == 'Inwestycje krótkoterminowe']['Value'].values[0] / latest[latest['Longest String'] == 'Zobowiązania krótkoterminowe']['Value'].values[0]
-            metrics.update({
-                "płynność_bieżąca_ostatni_okres": płynność_bieżąca,
-                "płynność_szybka_ostatni_okres": płynność_szybka,
-                "płynność_podwyższona_ostatni_okres": płynność_podwyższona
-            })
-
-        # 2.5 Donut: Struktura aktywów obrotowych — dla każdego miesiąca
         struktury = {}
         for m in sorted(df0['time'].unique()):
-            sel = df0[
-                (df0['time']==m) &
-                (df0['a/p']=="Aktywa") &
-                df0['Longest String'].isin([
-                    'Zapasy','Należności krótkoterminowe',
-                    'Inwestycje krótkoterminowe',
-                    'Krótkoterminowe rozliczenia międzyokresowe'
-                ])
-            ]
-            key = m.strftime("%Y-%m")
-            struktury[key] = {                 # <- ogarniamy datetime zeby mogl byc w json
-                "labels": sel['Longest String'].tolist(),
-                "values": sel['Value'].tolist()
-            }
+            sel = df0[(df0['time']==m) & (df0['a/p']=="Aktywa") & df0['Longest String'].isin(['Zapasy','Należności krótkoterminowe', 'Inwestycje krótkoterminowe', 'Krótkoterminowe rozliczenia międzyokresowe'])]
+            struktury[pd.to_datetime(m).strftime("%Y-%m")] = {"labels": sel['Longest String'].tolist(), "values": sel['Value'].tolist()}
         charts["donut_struktura_aktywow_obrotowych"] = struktury
+
         st.subheader("Szybkie Porady Dyrektora Finansowego")
 
-        # porady dyrektor finansowy
-        cr = metrics["płynność_bieżąca_ostatni_miesiąc"]
-        if cr < 1.5:
+        cr = metrics.get("płynność_bieżąca_ostatni_miesiąc")
+        if cr is not None and cr < 1.5:
             st.info(f"Wskaznik płynności bieżącej: ({cr:.2f}) Zagrożenie utratą wypłacalności. Musimy wydłużyć terminy płatności u dostawców (zobowiązania) i jednocześnie przyspieszyć spływ należności od klientów. Rozważ faktoring.")
         
-        fin = metrics["wskaźnik_finansowania_aktywow_trw_kap_własnym"]
-        if fin < 1.0 and AK_TRW !=0 :
+        fin = metrics.get("wskaźnik_finansowania_aktywow_trw_kap_własnym")
+        if fin is not None and fin < 1.0 and AK_TRW != 0:
             st.info(f"Wskaźnik finansowania aktywów trwałych kapitałem własnym: ({fin:.2f}) Złamanie złotej zasady bilansowej. Finansujemy długoterminowe maszyny/budynki krótkoterminowymi kredytami. Należy zrefinansować dług krótkoterminowy na kredyt inwestycyjny (long-term).")
         
-        zwr_k=metrics["stopa_zwrotu_z_kapitału_ostatni_miesiąc"]
-        if zwr_k < 0.1:
+        zwr_k = metrics.get("stopa_zwrotu_z_kapitału_ostatni_miesiąc")
+        if zwr_k is not None and zwr_k < 0.1:
             st.info(f"Stopa zwrotu z kapitału: {zwr_k:.2f} Niska atrakcyjność dla właścicieli. Kapitał pracuje zbyt wolno. Należy przeprowadzić audyt kosztów stałych lub rozważyć bezpieczną dźwignię finansową, jeśli koszt długu jest niższy niż ROA.")
-        quick=metrics["płynność_szybka_ostatni_miesiąc"] 
-
-        if quick < 1.0:
-            st.info(f"Płynność szybka: Zbyt dużo kapitału zamrożonego w zapasach. Pieniądze leżą w magazynie, a nie na koncie. Zarządzam natychmiastową inwentaryzację i wyprzedaż leżaków magazynowych oraz optymalizację zamówień (JIT).")
-        debt=metrics["stopa_zadłużenia_ostatni_miesiąc"]
-        if debt > 0.7:
+        
+        quick = metrics.get("płynność_szybka_ostatni_miesiąc")
+        if quick is not None and quick < 1.0:
+            st.info(f"Płynność szybka ({quick:.2f}): Zbyt dużo kapitału zamrożonego w zapasach. Pieniądze leżą w magazynie, a nie na koncie. Zarządzam natychmiastową inwentaryzację i wyprzedaż leżaków magazynowych oraz optymalizację zamówień (JIT).")
+        
+        debt = metrics.get("stopa_zadłużenia_ostatni_miesiąc")
+        if debt is not None and debt > 0.7:
             st.info(f"Stopa zadłużenia: {debt:.2f} Przeciążenie długiem. Ryzyko utraty kontroli nad firmą na rzecz wierzycieli. Priorytetem jest zatrzymanie zysków w firmie (brak dywidendy) lub dokapitalizowanie przez udziałowców.")
 
-        # 6. ROA - Stopa zwrotu z aktywów (Optymalna: 5% - 10%)
-        roa_val = metrics["stopa_zwrotu_ze_aktywow_ostatni_miesiąc"]
+        roa_val = metrics.get("stopa_zwrotu_ze_aktywow_ostatni_miesiąc")
         if roa_val is not None and roa_val < 0.05:
             st.warning(f"Niska rentowność aktywów ROA ({roa_val*100:.2f}%). Majątek firmy generuje zbyt mało zysku. Należy sprawdzić, czy nie posiadamy zbędnych środków trwałych lub nieefektywnych zapasów.")
 
-        # 7. Płynność podwyższona / gotówkowa (Optymalna: > 0,5)
-        cash_ratio = metrics["płynność_podwyższona_ostatni_miesiąc"]
+        cash_ratio = metrics.get("płynność_podwyższona_ostatni_miesiąc")
         if cash_ratio is not None and cash_ratio < 0.5:
             st.info(f"Wskaźnik podwyższonej płynności ({cash_ratio:.2f}) jest poniżej 0.5. Mamy zbyt mało 'żywej gotówki' i inwestycji krótkoterminowych. Ryzyko problemów z natychmiastową spłatą nagłych zobowiązań.")
 
-        # 8. Wskaźnik pokrycia zobowiązań należnościami (Optymalna: 1,0 - 1,5)
-        cov_ratio = metrics["wskaźnik_pokrycia_zobowiązań_należnościami"]
+        cov_ratio = metrics.get("wskaźnik_pokrycia_zobowiązań_należnościami")
         if cov_ratio is not None:
             if cov_ratio < 1.0:
                 st.warning(f"Wskaźnik pokrycia ({cov_ratio:.2f}) poniżej 1.0. To nasi dostawcy kredytują nas bardziej niż my naszych klientów. Może to pogorszyć relacje z kontrahentami.")
             elif cov_ratio > 1.5:
                 st.info(f"Wskaźnik pokrycia ({cov_ratio:.2f}) powyżej 1.5. Zbyt optymistycznie kredytujemy klientów, co mrozi nasz kapitał w ich fakturach.")
 
-        # 9. Udział zobowiązań krótkoterminowych w pasywach (Optymalna: 20% - 40%)
-        ukr_val = metrics["udział_zobowiązań_krótkoterminowych_w_pasywach"]
+        ukr_val = metrics.get("udział_zobowiązań_krótkoterminowych_w_pasywach")
         if ukr_val is not None and ukr_val > 0.40:
             st.error(f"Nadmierny udział zobowiązań krótkoterminowych ({ukr_val*100:.2f}%). Struktura finansowania jest zbyt 'gorąca'. Zalecam próbę zamiany części długu krótkoterminowego na kredyt długoterminowy.")
 
-        # 10. Zmodyfikowany ROE (Optymalna: 10% - 20%)
-        roe_m = metrics["zmodyfikowany_ROE_ostatni_miesiąc"]
+        roe_m = metrics.get("zmodyfikowany_ROE_ostatni_miesiąc")
         if roe_m is not None and roe_m < 0.10:
             st.info(f"Zmodyfikowany ROE ({roe_m*100:.2f}%) poniżej progu 10%. Rentowność kapitału po wyłączeniu wpływu wyniku bieżącego jest niesatysfakcjonująca dla inwestorów.")
 
-        # 11. Stopa zadłużenia (Dolna granica normy 50%)
         if debt is not None and debt < 0.5:
             st.info(f"Niska stopa zadłużenia ({debt*100:.2f}%). Firma jest bardzo bezpieczna, ale być może nie wykorzystuje efektu dźwigni finansowej do szybszego wzrostu.")
 
-        # 5) Budujemy finalny kontekst (bez company):
-        context = {
-            "okresy": df0['time'].sort_values().unique().tolist(),
+        context_json = {
+            "okresy": df0['time'].dt.strftime('%Y-%m').sort_values().unique().tolist(),
             "metrics": metrics,
             "charts": charts,
             "notes": notes
         }
 
-        # 6) Serializacja do JSON:
-        json_context = json.dumps(context, ensure_ascii=False, indent=2, default=lambda obj: obj.isoformat())  # pandas.Timestamp has .isoformat())
+        # JSON musi ignorować obiekty Datetime w Pandasie przy dumpie
+        json_context = json.dumps(context_json, ensure_ascii=False, indent=2, default=lambda obj: obj.isoformat() if hasattr(obj, 'isoformat') else str(obj))
         st.session_state.json_bilans = json_context
-
 
     elif method == 'mikro bilans':
         df_source = df0.copy()

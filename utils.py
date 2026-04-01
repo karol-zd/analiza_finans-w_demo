@@ -6,7 +6,6 @@ from openai import OpenAI
 from collections import Counter
 import os
 from dotenv import load_dotenv
-from langfuse.decorators import observe
 from langfuse import openai
 
 
@@ -190,7 +189,6 @@ def dataframe_manipulation(df , page):
         
     """
         return prompt
-    @observe()
     def finding_float(df, openai_client):
         # Generate the prompt
         prompt_float = prompt_float_column(df)
@@ -219,7 +217,6 @@ def dataframe_manipulation(df , page):
         print(f"Identified Float Column: {afloat_column}")
         
         return afloat_column
-    @observe()
     def set_headers(df, openai_client):
         prompt_set_headers = set_headers_prompt(df)
 
@@ -252,7 +249,7 @@ def dataframe_manipulation(df , page):
     
 
         return df
-    @observe()
+
     def identify_columns_to_remove(df, openai_client):
         prompt_identify_columns = identify_columns_to_remove_prompt(df)
 

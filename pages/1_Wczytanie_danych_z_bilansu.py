@@ -1,7 +1,6 @@
 import streamlit as st
 import pandas as pd
 from utils import dataframe_manipulation , mikro_bilans_conversion , mały_bilans_conversion,transform_large_bilans
-from langfuse.decorators import observe
 from langfuse import openai
 import re
 from dotenv import load_dotenv
