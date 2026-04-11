@@ -67,7 +67,21 @@ if response.data:
     current_uuid = response.data[0]["user_id"]
 
 def main():
-    current_user_id = current_uuid
+    is_biuro = st.session_state.get("is_biuro", False)
+    
+    if is_biuro:
+        if "active_company_id" not in st.session_state:
+            st.warning("⚠️ Zanim zaczniesz analizę, przejdź na Stronę Startową i wybierz firmę z listy!")
+            st.stop() # Zatrzymuje renderowanie reszty strony!
+
+        # 2. PRZYPISANIE ID
+        current_user_id = st.session_state.active_company_id
+
+        # 3. KOSMETYKA W SIDEBARZE (Tylko informacja, żadnych zapytań do bazy)
+        st.sidebar.info(f"🏢 Pracujesz na danych:\n**{st.session_state.get('active_company_name', 'Twoja Firma')}**")
+    else:
+        current_user_id = current_uuid
+        
     df0 = None
 
     # Zabezpieczenie domyślnej metody i mapowanie tabel
@@ -285,15 +299,15 @@ def main():
 
                 with k0:
                     d = get_prof_delta("roe_mod")
-                    st.metric("#### Zmodyfikowany Wskaźnik ROE", f"{current_prof['roe_mod']:.1%}", delta=f"{d:.1%}" if d is not None else None)
+                    st.metric("Zmodyfikowany Wskaźnik ROE", f"{current_prof['roe_mod']:.1%}", delta=f"{d:.1%}" if d is not None else None)
                     st.markdown(f"<font color='purple'>**Optymalna wartość:** 10%-20%</font>", unsafe_allow_html=True)
                 with k1:
                     d = get_prof_delta("roa")
-                    st.metric("#### Stopa zwrotu z aktywów (ROA)", f"{current_prof['roa']*100:.1f}%", delta=f"{d*100:.1f}%" if d is not None else None)
+                    st.metric("Stopa zwrotu z aktywów (ROA)", f"{current_prof['roa']*100:.1f}%", delta=f"{d*100:.1f}%" if d is not None else None)
                     st.markdown(f"<font color='purple'>**Optymalna wartość:** 5% - 10%</font>", unsafe_allow_html=True)
                 with k2:
                     d = get_prof_delta("roe")
-                    st.metric("#### Stopa zwrotu z kapitału (ROE)", f"{current_prof['roe']*100:.1f}%", delta=f"{d*100:.1f}%" if d is not None else None)
+                    st.metric("Stopa zwrotu z kapitału (ROE)", f"{current_prof['roe']*100:.1f}%", delta=f"{d*100:.1f}%" if d is not None else None)
                     st.markdown(f"<font color='purple'>**Optymalna wartość:** 10% - 20%</font>", unsafe_allow_html=True)
             else:
                 st.warning("Brak danych do obliczenia wskaźników zyskowności.")
@@ -333,19 +347,19 @@ def main():
 
                 with k0:
                     d = get_debt_delta("fatkw")
-                    st.metric("#### Finansowanie aktywów trwałych kw", f"{current_debt['fatkw']:.2f}", delta=f"{d:.2f}" if d is not None else None)
+                    st.metric("Finansowanie aktywów trwałych kw", f"{current_debt['fatkw']:.2f}", delta=f"{d:.2f}" if d is not None else None)
                     st.markdown("<font color='purple'>**Optymalna wartość:** >1</font>", unsafe_allow_html=True)
                 with k1:
                     d = get_debt_delta("stopa_zadz")
-                    st.metric("#### Stopa Zadłużenia", f"{current_debt['stopa_zadz']*100:.2f}%", delta=f"{d*100:.2f}%" if d is not None else None, delta_color="inverse")
+                    st.metric("Stopa Zadłużenia", f"{current_debt['stopa_zadz']*100:.2f}%", delta=f"{d*100:.2f}%" if d is not None else None, delta_color="inverse")
                     st.markdown("<font color='purple'>**Optymalna wartość:** 50%-70%</font>", unsafe_allow_html=True)
                 with k2:
                     d = get_debt_delta("u_dl")
-                    st.metric("#### Udział zob. długoterminowych", f"{current_debt['u_dl']*100:.2f}%", delta=f"{d*100:.2f}%" if d is not None else None, delta_color="inverse")
+                    st.metric("Udział zob. długoterminowych", f"{current_debt['u_dl']*100:.2f}%", delta=f"{d*100:.2f}%" if d is not None else None, delta_color="inverse")
                     st.markdown("<font color='purple'>**Optymalna wartość:** 30%-50%</font>", unsafe_allow_html=True)
                 with k3:
                     d = get_debt_delta("u_kr")
-                    st.metric("#### Udział zob. krótkoterminowych", f"{current_debt['u_kr']*100:.2f}%", delta=f"{d*100:.2f}%" if d is not None else None, delta_color="inverse")
+                    st.metric("Udział zob. krótkoterminowych", f"{current_debt['u_kr']*100:.2f}%", delta=f"{d*100:.2f}%" if d is not None else None, delta_color="inverse")
                     st.markdown("<font color='purple'>**Optymalna wartość:** 20%-40%</font>", unsafe_allow_html=True)
             else:
                 st.warning("Brak danych do obliczenia wskaźników zadłużenia.")
@@ -386,19 +400,19 @@ def main():
 
                 with z1:
                     delta = get_delta("r1")
-                    st.metric("#### Wskaźnik płynności bieżącej", f"{current_results['r1']:.2f}", delta=f"{delta:.2f}" if delta is not None else None)
+                    st.metric("Wskaźnik płynności bieżącej", f"{current_results['r1']:.2f}", delta=f"{delta:.2f}" if delta is not None else None)
                     st.markdown("<font color='purple'>**Optymalna wartość:** 1,5 - 2,5</font>", unsafe_allow_html=True)
                 with z2:
                     delta = get_delta("r2")
-                    st.metric("#### Wskaźnik płynności szybkiej", f"{current_results['r2']:.2f}", delta=f"{delta:.2f}" if delta is not None else None)
+                    st.metric("Wskaźnik płynności szybkiej", f"{current_results['r2']:.2f}", delta=f"{delta:.2f}" if delta is not None else None)
                     st.markdown("<font color='purple'>**Optymalna wartość:** 1,0 - 1,5</font>", unsafe_allow_html=True)
                 with z3:
                     delta = get_delta("r3")
-                    st.metric("#### Wskaźnik podwyższonej płynności", f"{current_results['r3']:.2f}", delta=f"{delta:.2f}" if delta is not None else None)
+                    st.metric("Wskaźnik podwyższonej płynności", f"{current_results['r3']:.2f}", delta=f"{delta:.2f}" if delta is not None else None)
                     st.markdown("<font color='purple'>**Optymalna wartość:** >0,5</font>", unsafe_allow_html=True)
                 with z4:
                     delta = get_delta("r4")
-                    st.metric("#### Wskaźnik pokrycia zobowiązań należnościami", f"{current_results['r4']:.2f}", delta=f"{delta:.2f}" if delta is not None else None)
+                    st.metric("Wskaźnik pokrycia zobowiązań należnościami", f"{current_results['r4']:.2f}", delta=f"{delta:.2f}" if delta is not None else None)
                     st.markdown("<font color='purple'>**Optymalna wartość:** 1,0 - 1,5</font>", unsafe_allow_html=True)
             else:
                 st.warning("Brak wystarczających danych do obliczenia wskaźników dla tego miesiąca.")
@@ -449,17 +463,24 @@ def main():
             ZOB_DLUG = get_safe_val(ld, "Zobowiązania długoterminowe")
 
             metrics.update({
-                "płynność_bieżąca_ostatni_miesiąc": AOB / ZKR if ZKR else None,
-                "płynność_szybka_ostatni_miesiąc": (AOB - ZAP - KRM) / ZKR if ZKR else None,
-                "płynność_podwyższona_ostatni_miesiąc": INW / ZKR if ZKR else None,
-                "wskaźnik_pokrycia_zobowiązań_należnościami": NDO / ZDO if ZDO else None,
-                "zmodyfikowany_ROE_ostatni_miesiąc": ZN / (KW - ZN) if (KW - ZN) else None,
-                "stopa_zwrotu_ze_aktywow_ostatni_miesiąc": ZN / AK_TRW if AK_TRW else None,
-                "stopa_zwrotu_z_kapitału_ostatni_miesiąc": ZN / KW if KW else None,
-                "wskaźnik_finansowania_aktywow_trw_kap_własnym": AK_TRW / (KW - ZN) if (KW - ZN) else None,
-                "stopa_zadłużenia_ostatni_miesiąc": ZDO / PASYWA_SUMA if PASYWA_SUMA else None,
-                "udział_zobowiązań_długoterminowych_w_pasywach": ZOB_DLUG / PASYWA_SUMA if PASYWA_SUMA else None,
-                "udział_zobowiązań_krótkoterminowych_w_pasywach": ZKR / PASYWA_SUMA if PASYWA_SUMA else None
+                # --- POPRAWIONA SEKCJA METRYK ---
+            "płynność_bieżąca_ostatni_miesiąc": AOB / ZKR if ZKR else None,
+            "płynność_szybka_ostatni_miesiąc": (AOB - ZAP - KRM) / ZKR if ZKR else None,
+            "płynność_podwyższona_ostatni_miesiąc": INW / ZKR if ZKR else None,
+            "wskaźnik_pokrycia_zobowiązań_należnościami": NDO / ZDO if ZDO else None,
+            "zmodyfikowany_ROE_ostatni_miesiąc": ZN / (KW - ZN) if (KW - ZN) else None,
+            
+            # POPRAWKA ROA: Dzielimy przez PASYWA_SUMA (co równa się AKTYWA_SUMA), a nie tylko TRWAŁE
+            "stopa_zwrotu_ze_aktywow_ostatni_miesiąc": ZN / PASYWA_SUMA if PASYWA_SUMA else None,
+            
+            "stopa_zwrotu_z_kapitału_ostatni_miesiąc": ZN / KW if KW else None,
+            "wskaźnik_finansowania_aktywow_trw_kap_własnym": AK_TRW / (KW - ZN) if (KW - ZN) else None,
+            
+            # POPRAWKA ZADŁUŻENIA: Używamy całości zobowiązań, a nie tylko dostawców (ZDO)
+            "stopa_zadłużenia_ostatni_miesiąc": (ZOB_DLUG + ZKR) / PASYWA_SUMA if PASYWA_SUMA else None,
+            
+            "udział_zobowiązań_długoterminowych_w_pasywach": ZOB_DLUG / PASYWA_SUMA if PASYWA_SUMA else None,
+            "udział_zobowiązań_krótkoterminowych_w_pasywach": ZKR / PASYWA_SUMA if PASYWA_SUMA else None
             })
 
         filtered_sum = df0[df0['Longest String'] == 'Suma']

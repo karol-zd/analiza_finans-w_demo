@@ -72,7 +72,20 @@ def main():
         st.session_state.error = None
 
     st.session_state.liczba_okresow = None
-    current_user_id = current_uuid 
+    is_biuro = st.session_state.get("is_biuro", False)
+
+    if is_biuro:
+        if "active_company_id" not in st.session_state:
+            st.warning("⚠️ Zanim zaczniesz analizę, przejdź na Stronę Startową i wybierz firmę z listy!")
+            st.stop() # Zatrzymuje renderowanie reszty strony!
+
+        # 2. PRZYPISANIE ID
+        current_user_id = st.session_state.active_company_id
+
+        # 3. KOSMETYKA W SIDEBARZE (Tylko informacja, żadnych zapytań do bazy)
+        st.sidebar.info(f"🏢 Pracujesz na danych:\n**{st.session_state.get('active_company_name', 'Twoja Firma')}**")
+    else:
+        current_user_id = current_uuid 
 
     # Odczytujemy wybraną metodę na starcie
     metoda_aktualna = st.session_state.get('accounting_method', "Standardowy bilans").lower()

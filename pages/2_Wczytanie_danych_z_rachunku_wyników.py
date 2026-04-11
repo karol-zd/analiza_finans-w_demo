@@ -74,7 +74,20 @@ def main():
 
     st.title("Wczytanie danych z Rachunku Wyników")
     st.session_state.error_rw = 0
-    current_user_id = current_uuid
+    is_biuro = st.session_state.get("is_biuro", False)
+    
+    if is_biuro:
+        if "active_company_id" not in st.session_state:
+            st.warning("⚠️ Zanim zaczniesz analizę, przejdź na Stronę Startową i wybierz firmę z listy!")
+            st.stop() # Zatrzymuje renderowanie reszty strony!
+
+        # 2. PRZYPISANIE ID
+        current_user_id = st.session_state.active_company_id
+
+        # 3. KOSMETYKA W SIDEBARZE (Tylko informacja, żadnych zapytań do bazy)
+        st.sidebar.info(f"🏢 Pracujesz na danych:\n**{st.session_state.get('active_company_name', 'Twoja Firma')}**")
+    else:
+        current_user_id = current_uuid 
 
     # --- ROZWIĄZANIE "OPÓŹNIENIA O 1 KLIK" I "ZAPOMINANIA" ---
     # 1. Przechwytujemy zmianę z widgetu NA SAMEJ GÓRZE, zanim poleci zapytanie do bazy

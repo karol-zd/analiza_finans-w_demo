@@ -60,7 +60,21 @@ response = supabase.table("users").select("user_id").eq("email_google", dummy_em
 if response.data:
     current_uuid = response.data[0]["user_id"]
 def main():
-    current_user_id = current_uuid
+    is_biuro = st.session_state.get("is_biuro", False)
+    
+    if is_biuro:
+        if "active_company_id" not in st.session_state:
+            st.warning("⚠️ Zanim zaczniesz analizę, przejdź na Stronę Startową i wybierz firmę z listy!")
+            st.stop() # Zatrzymuje renderowanie reszty strony!
+
+        # 2. PRZYPISANIE ID
+        current_user_id = st.session_state.active_company_id
+
+        # 3. KOSMETYKA W SIDEBARZE (Tylko informacja, żadnych zapytań do bazy)
+        st.sidebar.info(f"🏢 Pracujesz na danych:\n**{st.session_state.get('active_company_name', 'Twoja Firma')}**")
+    else:
+        current_user_id = current_uuid
+        
     df0 = None
 
     # Zabezpieczenie domyślnej metody i mapowanie tabel

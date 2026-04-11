@@ -65,7 +65,20 @@ def main():
     st.title("🤖 Inteligentny Raport Finansowy AI")
     st.markdown("---")
 
-    current_user_id = current_uuid
+    is_biuro = st.session_state.get("is_biuro", False)
+    
+    if is_biuro:
+        if "active_company_id" not in st.session_state:
+            st.warning("⚠️ Zanim zaczniesz analizę, przejdź na Stronę Startową i wybierz firmę z listy!")
+            st.stop() # Zatrzymuje renderowanie reszty strony!
+
+        # 2. PRZYPISANIE ID
+        current_user_id = st.session_state.active_company_id
+
+        # 3. KOSMETYKA W SIDEBARZE (Tylko informacja, żadnych zapytań do bazy)
+        st.sidebar.info(f"🏢 Pracujesz na danych:\n**{st.session_state.get('active_company_name', 'Twoja Firma')}**")
+    else:
+        current_user_id = current_uuid
 
     # --- KROK 1: ZAKRES RAPORTU ---
     st.sidebar.header("⚙️ Ustawienia Raportu")

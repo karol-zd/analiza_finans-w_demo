@@ -90,7 +90,36 @@ if is_logged_in == True and st.user.get("email_verified") and dummy_email and le
 
     openai_client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
 
+# Pobieramy user_id oraz flagę biura rachunkowego
+response = supabase.table("users").select("user_id, biuro_rachunkowe").eq("email_google", dummy_email).execute()
 
+if response.data:
+    current_uuid = response.data[0]["user_id"]
+    # get() używamy bezpiecznie, w razie gdyby kolumna miała null
+    is_biuro = response.data[0].get("biuro_rachunkowe", False)
+
+if is_biuro:
+    st.markdown("#### 🏢 Panel Biura Rachunkowego")
+    st.write("Wybierz klienta, na którym chcesz teraz pracować.")
+    
+    # Pobierasz z bazy TYLKO RAZ
+    companies_res = supabase.table("companies").select("company_id, company_name").eq("owner_user_id", current_uuid).execute()
+    
+    comp_dict = {c['company_name']: c['company_id'] for c in companies_res.data}
+    
+    selected_name = st.selectbox("Wybierz firmę:", options=list(comp_dict.keys()))
+    
+    # Zapisujesz wybór do globalnej pamięci Streamlit
+    st.session_state.active_company_id = comp_dict[selected_name]
+    st.session_state.active_company_name = selected_name
+    st.session_state.is_biuro = is_biuro
+    
+    st.success(f"Aktywna firma to teraz: **{selected_name}**. Możesz przejść do zakładek z analizami z menu po lewej.")
+
+else:
+    # Zwykły user
+    st.session_state.active_company_id = current_uuid
+    st.markdown("## Witaj w aplikacji finansowej!")
     
 
     st.write('')
@@ -125,7 +154,3 @@ if is_logged_in == True and st.user.get("email_verified") and dummy_email and le
         **Wersja Beta:** 0.8 
         """
     )
-elif is_logged_in == True and st.user.get("email_verified") and st.user.get("email") not in emails_list:
-        st.warning("Twoje konto nie ma dostępu do tej aplikacji :/")
-elif is_logged_in == False:
-     st.info("Zaloguj się na konto google które ma dostęp do tej aplikacji.")
