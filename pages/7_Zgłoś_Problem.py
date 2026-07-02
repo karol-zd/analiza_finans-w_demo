@@ -6,12 +6,16 @@ from supabase import create_client, Client
 from dotenv import load_dotenv
 from datetime import date,datetime
 import math
+import stripe
 
 # Konfiguracja Supabase
 load_dotenv()
 url: str = os.getenv("SUPABASE_URL")
 key: str = os.getenv("SUPABASE_KEY")
+stripe_key: str = os.getenv("STRIPE_API_KEY")
 supabase: Client = create_client(url, key)
+
+stripe.api_key = stripe_key
 
 st.set_page_config(layout="wide")
 st.logo("logo_klb.png")
@@ -54,6 +58,23 @@ if response.data:
 
 
 def main():
+    def create_customer_portal_session(email):
+        try:
+            # Szukamy klienta w Stripe
+            customers = stripe.Customer.list(email=email, limit=1)
+            if not customers.data:
+                return None # Jeśli nie ma go w Stripe, zwraca None
+                
+            customer_id = customers.data[0].id
+            session = stripe.billing_portal.Session.create(
+                customer=customer_id,
+                return_url="https://finance-analyzer-cfo-klb-iptxw.ondigitalocean.app/", 
+            )
+            return session.url
+        except Exception as e:
+            # Wypisz błąd w konsoli, żebyś widział co jest nie tak
+            print(f"DEBUG: Błąd portalu: {e}")
+            return None
 
     def bug_report_form():
         st.subheader("🐞 Zgłoś problem lub sugestię")
@@ -108,8 +129,17 @@ def main():
 
     # Uruchomienie formularza
     bug_report_form()
-    
 
+    # Sprawdzamy, czy w ogóle mamy maila użytkownika
+    if is_logged_in and dummy_email:
+        portal_url = create_customer_portal_session(dummy_email)
+        
+        if portal_url:
+            st.divider()
+            st.link_button("⚙️ Zarządzaj subskrypcją", portal_url, use_container_width=True)
+        else:
+            # DEBUG: Jeśli portal_url jest None, wyświetl to (potem usuń tę linię)
+            st.sidebar.caption(f"Nie znaleziono profilu Stripe dla: {dummy_email}")
 
 if __name__ == "__main__":
     main() 

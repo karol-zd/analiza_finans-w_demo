@@ -201,8 +201,8 @@ def main():
         # Layout Górny
         c0, c1 = st.columns([2,5])
         with c0:
-            st.metric("#### Średni Wskaźnik ROE", f"{merged_df['ROE'].mean():.2f}")
-            st.metric("#### Średni Wskaźnik ROA", f"{merged_roa['ROA'].mean():.2f}")
+            st.metric("Średni Wskaźnik ROE", f"{merged_df['ROE'].mean():.2f}")
+            st.metric("Średni Wskaźnik ROA", f"{merged_roa['ROA'].mean():.2f}")
 
         with c1:
             filtered_df = df0[df0['Longest String'].isin(['Suma'])].copy()

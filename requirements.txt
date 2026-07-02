@@ -9,3 +9,4 @@ openpyxl
 supabase
 authlib
 langfuse
+stripe

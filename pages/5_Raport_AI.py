@@ -62,7 +62,7 @@ if response.data:
     current_uuid = response.data[0]["user_id"]
 
 def main():
-    st.title("🤖 Inteligentny Raport Finansowy AI")
+    st.title(":material/insights: Inteligentny Raport Finansowy AI")
     st.markdown("---")
 
     is_biuro = st.session_state.get("is_biuro", False)
