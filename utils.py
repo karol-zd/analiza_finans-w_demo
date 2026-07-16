@@ -718,6 +718,73 @@ def dataframe_manipulation(df , page):
     df = df_dates
 
     return df
+# Mikro i Mały bilans i pozostałe Rzis aktualne rozwiązanie:
+def process_balance_sheet(uploaded_file):
+        # 1. Wczytanie pliku
+        if uploaded_file.name.endswith('.csv'):
+            df = pd.read_csv(uploaded_file)
+        else:
+            df = pd.read_excel(uploaded_file)
+        
+        df.columns = df.columns.str.strip()
+        
+        # === POPRAWKA NA SCALONE KOMÓRKI / PRZESUNIĘTE DATY ===
+        # Pobieramy pierwszy wiersz, w którym znajdują się faktyczne daty
+        first_row = df.iloc[0]
+        new_columns = list(df.columns)
+        
+        # Podmieniamy nazwy kolumn od indeksu 2 (tam zaczynają się daty) na wartości z pierwszego wiersza
+        for i in range(2, len(df.columns)):
+            val = first_row.iloc[i]
+            if pd.notna(val) and str(val).strip() != '':
+                new_columns[i] = str(val).strip()
+                
+        df.columns = new_columns
+        # Usuwamy pierwszy wiersz, bo zawierał tylko daty nagłówkowe
+        df = df.iloc[1:].reset_index(drop=True)
+        # ======================================================
+        
+        # Dynamiczne odnalezienie kolumn z datami sprawozdawczymi
+        technical_cols = ['Wiersz', 'Wyszczególnienie']
+        # Teraz daty są już poprawnymi nazwami kolumn (np. '2026-07-01', '2026-06-01')
+        date_cols = [col for col in df.columns if col not in technical_cols and not str(col).startswith('Unnamed')]
+        
+        # Przefiltrowanie wierszy i czyszczenie kolumny 'Wyszczególnienie'
+        df = df[df['Wyszczególnienie'].notna()]
+        df['Wyszczególnienie'] = df['Wyszczególnienie'].str.strip()
+        df = df[df['Wyszczególnienie'].str.upper() != 'AKTYWA']
+        df = df[df['Wyszczególnienie'].str.upper() != 'PASYWA']
+        
+        # Przekształcenie tabeli (unpivot / melt)
+        melted_df = df.melt(
+            id_vars=['Wyszczególnienie'], 
+            value_vars=date_cols, 
+            var_name='Date_Raw', 
+            value_name='Value'
+        )
+        
+        melted_df = melted_df.rename(columns={'Wyszczególnienie': 'Longest String'})
+        
+        # Elastyczna konwersja różnych formatów dat
+        def parse_year_month(date_str):
+            date_str = str(date_str).strip()
+            dot_format = re.match(r'(\d{1,2})\.(\d{1,2})\.(\d{4})', date_str)
+            if dot_format:
+                return int(dot_format.group(3)), int(dot_format.group(2))
+            
+            try:
+                parsed_date = pd.to_datetime(date_str)
+                return parsed_date.year, parsed_date.month
+            except:
+                return None, None
 
+        years_months = melted_df['Date_Raw'].apply(parse_year_month)
+        melted_df['rok'] = [ym[0] for ym in years_months]
+        melted_df['miesiąc'] = [ym[1] for ym in years_months]
+        
+        melted_df = melted_df.drop(columns=['Date_Raw'])
+        final_df = melted_df[['Longest String', 'Value', 'rok', 'miesiąc']]
+        
+        return final_df
 
 

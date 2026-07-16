@@ -1,7 +1,7 @@
 import os
 import streamlit as st
 import pandas as pd
-from utils import dataframe_manipulation, transform_rw
+from utils import dataframe_manipulation, transform_rw, process_balance_sheet
 import re
 from supabase import create_client, Client
 from dotenv import load_dotenv
@@ -415,6 +415,125 @@ def main():
                         st.success("Przetwarzanie zakończone! Możesz już przejść do Analizy :)")
                         st.write('')
 
+    if rzis_method != "Standardowy Porównawczy":
+        with st.expander("Dodawanie Danych z Plików", icon='➕', expanded=len(istniejace_okresy) == 0):
+            uploaded_files = st.file_uploader(
+                "Wybierz pliki Excel / CSV (RZiS)",
+                type=["xlsx", "xls", "csv"],
+                accept_multiple_files=True
+            )
+
+            if uploaded_files:
+                if st.button("Konwertuj dane"):
+                    modified_dfs = []
+                    progress_bar = st.progress(0)
+                    total_files = len(uploaded_files)
+
+                    for i, uploaded_file in enumerate(uploaded_files):
+                        try:
+                            # Wywołanie Twojej zaimportowanej funkcji z utils.py
+                            modified_df = process_balance_sheet(uploaded_file)
+                            modified_dfs.append(modified_df)
+
+                        except Exception as e:
+                            st.error(f"Błąd podczas przetwarzania pliku {uploaded_file.name}: {e}")
+                            st.session_state.error = 'True'
+                        
+                        progress_bar.progress(int(((i + 1) / total_files) * 100))
+
+                    if modified_dfs:
+                        concatenated_df = pd.concat(modified_dfs, ignore_index=True)
+                        st.session_state.concatenated_df = concatenated_df
+                        st.dataframe(concatenated_df)
+                        
+                        # --- FILTROWANIE DANYCH PRZED WYSYŁKĄ ---
+                        # --- FILTROWANIE DANYCH PRZED WYSYŁKĄ ---
+                        try:
+                            df_to_send = concatenated_df.copy()
+                            
+                            # 1. Wymuszenie typów int dla roku i miesiąca (odrzucamy ewentualne NaN)
+                            df_to_send = df_to_send.dropna(subset=['rok', 'miesiąc'])
+                            df_to_send['rok'] = df_to_send['rok'].astype(int)
+                            df_to_send['miesiąc'] = df_to_send['miesiąc'].astype(int)
+                            
+                            # === DYNAMICZNY WYBÓR TABELI DO SYNCHRONIZACJI ===
+                            if rzis_method == "Standardowy Kalkulacyjny":
+                                target_table = "rzis_standard_kalkulacyjny" 
+                            if rzis_method == "Mały Kalkulacyjny":
+                                target_table = "rzis_maly_kalkulacyjny"
+                            if rzis_method == "Mały Porównawczy":
+                                target_table = "rzis_maly_porownawczy"
+                            if rzis_method == "Mikro":
+                                target_table = "rzis_mikro"
+
+                            # 2. Pobranie aktualnej listy okresów z ODPOWIEDNIEJ tabeli w bazie
+                            res_sync = supabase.table(target_table).select("rok, miesiąc").eq("user_id", current_user_id).execute()
+                            istniejace_okresy_v2 = {(int(row['rok']), int(row['miesiąc'])) for row in res_sync.data} if res_sync.data else set()
+
+                            # 3. Rozdzielenie na nowe i powtarzające się okresy
+                            maska_nowe = df_to_send.apply(lambda row: (int(row['rok']), int(row['miesiąc'])) not in istniejace_okresy_v2, axis=1)
+                            
+                            df_nowe = df_to_send[maska_nowe].copy()
+                            df_odrzucone = df_to_send[~maska_nowe]
+
+                            if not df_odrzucone.empty:
+                                unikalne_odrzucone = df_odrzucone[['rok', 'miesiąc']].drop_duplicates()
+                                tagi_odrzuconych = [f"{int(m):02d}/{int(r)}" for r, m in zip(unikalne_odrzucone['rok'], unikalne_odrzucone['miesiąc'])]
+                                st.warning(f"⚠️ Pominięto dane z: {', '.join(tagi_odrzuconych)} (już istnieją w bazie).")
+
+                            if not df_nowe.empty:
+                                # --- WALIDACJA LICZBY WIERSZY NA OKRES ---
+                                okresy_grupy = df_nowe.groupby(['rok', 'miesiąc'])
+                                walidacja_ok = True
+                                bledne_okresy = []
+
+                                # Określenie oczekiwanej liczby wierszy na jeden okres sprawozdawczy
+                                if rzis_method == "Standardowy Kalkulacyjny":
+                                        oczekiwana_liczba_wierszy = 45
+                                if rzis_method == "Mały Kalkulacyjny":
+                                    oczekiwana_liczba_wierszy = 26
+                                if rzis_method == "Mały Porównawczy":
+                                    oczekiwana_liczba_wierszy = 35
+                                if rzis_method == "Mikro":
+                                    oczekiwana_liczba_wierszy = 16
+                                     
+                                for (r, m), group in okresy_grupy:
+                                    liczba_wierszy = len(group)
+                                    if liczba_wierszy != oczekiwana_liczba_wierszy:
+                                        walidacja_ok = False
+                                        bledne_okresy.append(f"{m:02d}/{r} (wykryto {liczba_wierszy} wierszy, wymagane {oczekiwana_liczba_wierszy})")
+
+                                if not walidacja_ok:
+                                    st.error(
+                                        f"❌ **Błąd walidacji struktury!** Wgrany plik nie pasuje do metody **{rzis_method}**.\n\n"
+                                        f"👉 **Zmień metodę bilansu na poprawną w menu powyżej** i spróbuj ponownie."
+                                    )
+                                else:
+                                    # --- JEŚLI WALIDACJA PRZEBIEGŁA POMYŚLNIE, WYŚLIJ DO BAZY ---
+                                    df_nowe['user_id'] = current_user_id
+                                    records = df_nowe.to_dict('records')
+                                    
+                                    # === DYNAMICZNY WYBÓR TABELI DO SYNCHRONIZACJI ===
+                                    if rzis_method == "Standardowy Kalkulacyjny":
+                                        target_table1 = "rzis_standard_kalkulacyjny" 
+                                    if rzis_method == "Mały Kalkulacyjny":
+                                        target_table1 = "rzis_maly_kalkulacyjny"
+                                    if rzis_method == "Mały Porównawczy":
+                                        target_table1 = "rzis_maly_porownawczy"
+                                    if rzis_method == "Mikro":
+                                        target_table1 = "rzis_mikro"
+                                    
+                                    supabase.table(target_table1).insert(records).execute()
+                                    st.success(f"✅ Pomyślnie dodano nowe rekordy RZiS {rzis_method} ({len(df_nowe)} wierszy).")
+                                        
+                                    
+                
+                            else:
+                                st.info("Brak nowych okresów do dodania.")
+
+                        except Exception as e:
+                            st.error(f"Błąd podczas weryfikacji danych: {e}")
+    
     with st.expander("Uzupełnianie danych finansowych",icon='➕'):
 
         # 🔁 Inicjalizacja danych w session_state
