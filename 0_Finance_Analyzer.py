@@ -201,9 +201,9 @@ if is_logged_in == True and st.user.get("email_verified"):
 
     # Słownik z Twoimi produktami
     PRICES = {
-        "trial": {"id": "price_1TOlpWH3d0Ij1tcSv8kuEKDS", "mode": "payment"},
-        "basic": {"id": "price_1TOuWXH3d0Ij1tcSwfsj2q1k", "mode": "subscription"},
-        "premium": {"id": "price_1TOuXKH3d0Ij1tcSoK92DhMZ", "mode": "subscription"}
+        "trial": {"id": "price_1TyTReHsLFBBHbViKmf3mvw3", "mode": "payment"},
+        "basic": {"id": "price_1TyTRfHsLFBBHbViVyvsaiGE", "mode": "subscription"},
+        "premium": {"id": "price_1TyTRjHsLFBBHbViNnG9w6g6" , "mode": "subscription"}
     }
     # Sprawdzamy parametry w adresie URL
     params = st.query_params
@@ -222,11 +222,11 @@ if is_logged_in == True and st.user.get("email_verified"):
     def create_checkout_session(email, price_key, uuid=None):
         price_info = PRICES[price_key]
         try:
-            # Wybieramy metody płatności: BLIK/P24 tylko dla płatności jednorazowych (payment)
+            # Wybieramy metody płatności: BLIK tylko dla płatności jednorazowych (payment)
             if price_info["mode"] == "subscription":
                 methods = ['card']
             else:
-                methods = ['card', 'blik', 'p24']
+                methods = ['card', 'blik']
 
             session = stripe.checkout.Session.create(
                 payment_method_types=methods, # Teraz argument występuje tylko raz
