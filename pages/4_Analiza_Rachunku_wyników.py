@@ -294,17 +294,17 @@ def main():
             # 1. Marża Netto
             mn = curr_m['m_netto']
             if mn < 0.05:
-                st.info(f"Niska marża netto ({mn*100:.2f}%). Każda złotówka przychodu generuje zbyt mało czystego zysku. Musimy przeanalizować koszty finansowe lub podatkowe.")
+                st.info(f"Niska marża netto ({mn*100:.2f}%). Każda złotówka przychodu generuje zbyt mało czystego zysku. Wymagana analiza ponoszonych kosztów.")
             
             # 2. Udział wynagrodzeń
             uw = curr_m['u_wyn']
             if uw > 0.30:
-                st.info(f"Wysoki udział wynagrodzeń ({uw*100:.2f}%). Koszty pracy mocno obciążają przychody. Rekomenduję audyt produktywności lub wstrzymanie nowych rekrutacji.")
+                st.info(f"Wysoki udział wynagrodzeń ({uw*100:.2f}%). Wysokie obciążenie kosztami pracy. Rekomendowany audyt produktywności lub zamrożenie rekrutacji.")
             
             # 3. Marża Operacyjna (EBIT)
             mo = curr_m['m_oper']
             if mo < 0.10:
-                st.info(f"Słaba marża operacyjna ({mo*100:.2f}%). Podstawowa działalność jest mało rentowna. Trzeba podnieść ceny lub wynegocjować lepsze stawki u dostawców materiałów.")
+                st.info(f"Niska marża operacyjna ({mo*100:.2f}%). Należy podnieść ceny lub renegocjować stawki u dostawców materiałów.")
             
             # 4. Obsługa zadłużenia
             zadl = curr_m['zadluzenie']
@@ -313,19 +313,19 @@ def main():
 
             # 5. Koszty usług obcych
             uo = curr_m['u_uslugi']
-            if uo > 0.15:
-                st.info(f"Wysokie koszty usług obcych ({uo*100:.2f}%). Sprawdźmy, czy nie taniej byłoby wykonywać niektóre procesy wewnątrz firmy (insourcing).")
+            if uo > 0.25:
+                st.info(f"Wysoki poziom usług obcych ({uo*100:.2f}%); warto sprawdzić, czy nie taniej byłoby wykonywać procesy wewnątrz firmy.")
 
             if curr_m['m_sprzedazy'] < 0.30:
-                st.warning(f"Marża sprzedaży ({curr_m['m_sprzedazy']*100:.2f}%) poniżej celu 30%. Należy zweryfikować politykę cenową lub bezpośrednie koszty wytworzenia.")
+                st.warning(f"Marża sprzedaży ({curr_m['m_sprzedazy']*100:.2f}%) Poniżej celu; należy zweryfikować politykę cenową lub bezpośrednie koszty wytworzenia.")
 
             # 7. Marża Brutto (Optymalna > 30%)
             if curr_m['m_brutto'] < 0.30:
-                st.warning(f"Marża brutto ({curr_m['m_brutto']*100:.2f}%) jest niższa niż zakładane 30%. Rentowność po uwzględnieniu całokształtu działalności operacyjnej i finansowej jest zagrożona.")
+                st.warning(f"Marża zysku brutto ({curr_m['m_brutto']*100:.2f}%) Zagrożona rentowność po uwzględnieniu całokształtu działalności operacyjnej i finansowej.")
 
             # 8. Efektywna Stopa Podatkowa (Optymalna < 19%)
             if curr_m['esp'] > 0.19:
-                st.info(f"Efektywna stopa podatkowa ({curr_m['esp']*100:.2f}%) przekracza 19%. Warto skonsultować z działem księgowym możliwość optymalizacji podatkowej lub ulg (np. IP Box, ulga B+R).")
+                st.info(f"Efektywna stopa podatkowa ({curr_m['esp']*100:.2f}%). Warto skonsultować z doradcą podatkowym możliwość optymalizacji podatkowej lub ulgi.")
 
             # 9. Udział Materiałów i Energii (Optymalna < 35%)
             if curr_m['u_mat'] > 0.35:
@@ -337,17 +337,17 @@ def main():
 
             # 11. Udział Usług Obcych (Norma 10-20%)
             if curr_m['u_uslugi'] < 0.10:
-                st.info(f"Niski udział usług obcych ({curr_m['u_uslugi']*100:.2f}%). Być może zbyt wiele procesów robimy wewnątrz, co zwiększa koszty stałe?")
-            elif curr_m['u_uslugi'] > 0.20:
-                st.warning(f"Udział usług obcych przekracza 20%. Uzależnienie od podwykonawców może obniżać ogólną rentowność.")
+                st.info(f"Niski udział usług obcych ({curr_m['u_uslugi']*100:.2f}%). ryzyko, że zbyt wiele procesów jest realizowanych wewnątrz (insourcing), co podnosi koszty stałe.")
+            elif curr_m['u_uslugi'] > 0.35:
+                st.warning(f"Nadmierne uzależnienie od podwykonawców, które może obniżać ogólną rentowność.")
 
             # 12. Pozostałe Koszty Rodzajowe (Norma 2-5%)
             if curr_m['u_pozostale'] > 0.05:
-                st.info(f"Pozostałe koszty rodzajowe ({curr_m['u_pozostale']*100:.2f}%) przekraczają 5%. Wymagana szczegółowa analityka konta 'Pozostałe'.")
+                st.info(f"Pozostałe koszty rodzajowe ({curr_m['u_pozostale']*100:.2f}%) przekraczają 5%. Wymagana szczegółowa analiza pozostałych kosztów.")
 
             # 13. Łączne Koszty Rodzajowe (Norma 70-85%)
             if curr_m['u_k_rodz'] > 0.85:
-                st.error(f"Koszty rodzajowe pochłaniają ponad 85% przychodów. Firma działa na bardzo niskim marginesie bezpieczeństwa.")
+                st.error(f"Koszty rodzajowe pochłaniają większość przychodów. Firma działa na bardzo niskim marginesie bezpieczeństwa.")
             elif curr_m['u_k_rodz'] < 0.70:
                 st.success(f"Bardzo niska baza kosztowa ({curr_m['u_k_rodz']*100:.2f}%). Doskonała sytuacja do agresywnego skalowania sprzedaży.")
 
@@ -420,7 +420,8 @@ def main():
                 'net_margin': (n / r * 100) if r else 0,
                 'gross_margin': ((r - c) / r * 100) if r else 0,
                 'oper_margin': ((r - c - oc) / r * 100) if r else 0,
-                'ebitda_margin': ((n + t + oc) / r * 100) if r else 0
+                'ebitda_margin': ((n + t + oc) / r * 100) if r else 0,
+                'zysk_oper':(oc / (r - c)) if r else 0
             }
 
         m_curr = calc_rw_metrics(vals)
@@ -495,15 +496,15 @@ def main():
         st.subheader("Szybkie Porady Dyrektora Finansowego")
         # 1. Marża Netto
         if m_curr['net_margin'] < 3:
-            st.info(f"Marża netto mikro-jednostki ({m_curr['net_margin']:.2f}%) jest zbyt niska. Margines błędu jest minimalny. Każdy wzrost kosztów energii nas pogrąży.")
+            st.info(f"Marża netto({m_curr['net_margin']:.2f}%) jest zbyt niska. Margines błędu jest minimalny. Istnieje wysokie ryzyko generowania strat przy najmniejszym wzroście kosztów ")
         
         # 2. Koszty operacyjne vs Przychody
-        if vals['cost'] > vals['rev'] * 0.8:
-            st.info(f"Koszty operacyjne zjadają ponad 80% Twoich przychodów. Przy tej skali działalności musisz agresywnie szukać oszczędności w kosztach stałych.")
+        if vals['cost'] > vals['rev'] * 0.9:
+            st.info(f": Koszty zjadają większość przychodów; konieczność szukania oszczędności w kosztach stałych.")
         
         # 3. Pozostałe koszty
-        if vals['oth_cost'] > vals['net'] * 0.5 and vals['net'] > 0:
-            st.warning(f"Pozostałe koszty i straty są bardzo wysokie względem zysku. Wygląda na to, że masz dużo zdarzeń losowych lub kar. Trzeba to uszczelnić.")
+        if vals['oth_cost'] > vals['zysk_oper'] * 0.1 and vals['zysk_oper'] > 0:
+            st.warning(f"Pozostałe koszty operacyjne i straty > 10% zysku operacyjnego: Zdarzenia losowe lub kary mocno obciążają wynik podstawowej działalności; konieczna natychmiastowa identyfikacja źródeł ryzyka.")
         
         # 4. EBITDA
         if m_curr['ebitda_margin'] < 8:
@@ -511,7 +512,7 @@ def main():
 
         # 5. Wynik ogółem vs Netto
         if vals['net_tot'] < vals['net']:
-            st.info("Wynik netto ogółem jest niższy niż zysk z działalności. Coś poza podstawowym biznesem generuje straty – sprawdź operacje finansowe.")
+            st.info("Wynik netto ogółem jest niższy niż zysk z działalności (ponad standardowy podatek). Obszar finansowy lub zdarzenia pozostałe generują straty, uszczuplając zysk z podstawowej działalności.")
 
         # --- 6) Budowanie JSON ---
         context = {
@@ -678,23 +679,23 @@ def main():
         st.subheader("Szybkie Porady Dyrektora Finansowego")
         # 1. Marża Brutto ze sprzedaży
         if m_curr['brutto'] < 15:
-            st.info(f"Marża brutto ({m_curr['brutto']:.2f}%) jest niska. Koszt wytworzenia produktów lub zakupu towarów (COGS) jest zbyt wysoki w relacji do ceny sprzedaży.")
+            st.info(f"Marża brutto ({m_curr['brutto']:.2f}%) jest niska. Koszt wytworzenia produktów lub zakupu towarów jest zbyt wysoki w relacji do ceny sprzedaży.")
         
         # 2. Koszty Zarządu
         if vals['admin'] > vals['revenue'] * 0.1:
-            st.info(f"Koszty ogólnego zarządu ({vals['admin']:,.2f} zł) przekraczają 10% przychodów. Administracja staje się zbyt droga dla tej skali firmy.")
+            st.info(f"Koszty ogólnego zarządu ({vals['admin']:,.2f} zł) Administracja staje się zbyt droga dla obecnej skali firmy, zalecany przegląd wydatków stałych i potencjalna automatyzacja procesów biurowych.")
         
         # 3. Koszty Sprzedaży
         if vals['selling'] > vals['revenue'] * 0.05:
-            st.info("Koszty sprzedaży są wysokie. Czy marketing i logistyka przekładają się na odpowiedni wzrost wolumenu? Warto sprawdzić ROI z kampanii.")
+            st.info("Koszty sprzedaży powyżej normy branżowej; sygnał do optymalizacji procesów logistycznych oraz rewizji wskaźników ROI z działań marketingowych. ")
         
         # 4. Rentowność Netto
         if m_curr['netto'] < 5:
-            st.info(f"Końcowa rentowność netto ({m_curr['netto']:.2f}%) nie pozwala na szybki samofinansujący się rozwój. Inwestorzy mogą być niezadowoleni.")
+            st.info(f"Końcowa rentowność netto ({m_curr['netto']:.2f}%) nie pozwala na szybki samofinansujący się rozwój (niezadowolenie spadek atrakcyjności firmy dla inwestorów).")
 
         # 5. Podatek dochodowy
         if vals['tax'] > vals['profit_brutto'] * 0.25 and vals['profit_brutto'] > 0:
-            st.info("Efektywna stawka podatkowa wydaje się wysoka. Warto skonsultować z doradcą podatkowym ulgi (np. B+R lub IP Box).")
+            st.info("Wysoka efektywna stawka podatkowa; zalecana konsultacja dotycząca ulg podatkowych ")
 
         # --- 6. JSON Dumps (Eksport danych) ---
         export_context = {
@@ -898,26 +899,26 @@ def main():
         if curr_m:
             # 1. Rentowność sprzedaży
             if curr_m['sale_rel'] < 7:
-                st.info(f"Rentowność sprzedaży ({curr_m['sale_rel']:.2f}%) jest poniżej bezpiecznego poziomu. Powinniśmy dążyć do min. 10-12% w naszej branży.")
+                st.info(f"Rentowność sprzedaży ({curr_m['sale_rel']:.2f}%) jest poniżej bezpiecznego poziomu (cel branżowy to zazwyczaj min. 10-12%).")
             
             # 2. Udział kosztów operacyjnych
             if curr_m['op_cost_share'] > 90:
-                st.error(f"Koszty operacyjne stanowią {curr_m['op_cost_share']:.2f}% przychodów. To pozostawia tylko minimalny margines na zysk. Każdy spadek sprzedaży oznacza stratę.")
+                st.error(f"Koszty operacyjne stanowią {curr_m['op_cost_share']:.2f}% przychodów.Minimalny margines na zysk; każdy spadek sprzedaży oznacza może oznaczać wejście w stratę.")
             
             # 3. Amortyzacja (Inwestycje)
             amo = get_v(positions["amortyzacja"], main_period)
             if amo == 0:
-                st.warning("Brak amortyzacji w kosztach. Czy firma inwestuje w ogóle w majątek trwały? Brak inwestycji to ryzyko technologiczne w przyszłości.")
+                st.warning("Amortyzacja = 0 zł: Sygnał o braku inwestycji w majątek trwały, co może rodzić ryzyko technologiczne w przyszłości.")
             
             # 4. Usługi obce
             usl = get_v(positions["uslugi_obce"], main_period)
             if usl > get_v(positions["wynagrodzenia"], main_period):
-                st.info("Koszty usług obcych są wyższe niż wynagrodzenia. Firma opiera się na outsourcingu. To dobre dla elastyczności, ale zazwyczaj droższe w długim terminie.")
+                st.info("Firma mocno opiera się na outsourcingu (dobre dla elastyczności, ale droższe w długim terminie).")
 
             # 5. Materiały i energia
             mat = get_v(positions["materialy_energia"], main_period)
             if mat > get_v(positions["przychody"], main_period) * 0.5:
-                st.info("Zużycie materiałów i energii to połowa Twoich przychodów. Jesteś bardzo wrażliwy na ceny surowców. Rozważ kontrakty terminowe na energię.")
+                st.info("Zużycie materiałów i energii to ponad połowa przychodów. Bardzo wysoka wrażliwość na ceny surowców; rekomendowane rozważenie kontraktów terminowych na energię.")
 
         # ---------------------------------------------------------
         # 6. JSON DUMPS (KONTEKST DLA AI)
@@ -1098,23 +1099,23 @@ def main():
         st.subheader("Szybkie Porady Dyrektora Finansowego")
         # 1. Udział kosztu własnego (COGS)
         if m_curr['u_cogs'] > 75:
-            st.info(f"Koszt własny sprzedaży (COGS) to aż {m_curr['u_cogs']:.2f}% przychodów. Masz bardzo niską marżę na samym produkcie. Trzeba renegocjować ceny z dostawcami.")
+            st.info(f"Koszt własny sprzedaży to aż {m_curr['u_cogs']:.2f}% przychodów. Niska marża na samym produkcie; rekomendacja renegocjacji cen z dostawcami.")
         
         # 2. Marża operacyjna
         if m_curr['m_operacyjna'] < 8:
-            st.info(f"Twoja marża operacyjna ({m_curr['m_operacyjna']:.2f}%) jest niska. Koszty sprzedaży i zarządu zbytnio obciążają wynik po marży brutto.")
+            st.info(f"Marża operacyjna ({m_curr['m_operacyjna']:.2f}%) jest niska. Koszty sprzedaży i zarządu zbytnio obciążają wynik po marży brutto.")
         
         # 3. Segmenty przychodów
         if vals['sales_products'] < vals['sales_goods'] * 0.5:
-            st.info("Firma staje się bardziej handlową (towary) niż produkcyjną (produkty). Pamiętaj, że na handlu marże są zazwyczaj niższe.")
+            st.info("Firma skręca w stronę działalności handlowej kosztem produkcyjnej (na handlu marże są zazwyczaj niższe).")
         
         # 4. Koszty Finansowe
         if vals['fin_cost'] > vals['op_profit'] * 0.3 and vals['op_profit'] > 0:
-            st.warning("Koszty finansowe (odsetki) zjadają 30% zysku ze sprzedaży. Jesteśmy mocno zlewarowani – trzeba poszukać tańszego finansowania.")
+            st.warning("Silne zadłużenie – należy poszukać tańszego finansowania.")
 
         # 5. Przychody finansowe
         if vals['fin_rev'] > vals['sales_total'] * 0.1:
-            st.info("Znaczna część wyniku pochodzi z operacji finansowych, a nie ze sprzedaży. To zysk 'nieoperacyjny', który może się nie powtórzyć w przyszłym roku.")
+            st.info("Znaczna część wyniku pochodzi z operacji finansowych (zysk nieoperacyjny), co oznacza, że wynik może być nie do powtórzenia w kolejnym roku.")
 
         # --- SERIALIZACJA DO JSON (DLA AI) ---
         context = {

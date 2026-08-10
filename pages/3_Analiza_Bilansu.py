@@ -523,34 +523,34 @@ def main():
         
         fin = metrics.get("wskaźnik_finansowania_aktywow_trw_kap_własnym")
         if fin is not None and fin < 1.0 and AK_TRW != 0:
-            st.info(f"Wskaźnik finansowania aktywów trwałych kapitałem własnym: ({fin:.2f}) Złamanie złotej zasady bilansowej. Finansujemy długoterminowe maszyny/budynki krótkoterminowymi kredytami. Należy zrefinansować dług krótkoterminowy na kredyt inwestycyjny (long-term).")
+            st.info(f"Wskaźnik finansowania aktywów trwałych kapitałem własnym: ({fin:.2f}) Złamanie złotej zasady bilansowej. Należy zrefinansować dług na kredyt inwestycyjny.")
         
         zwr_k = metrics.get("stopa_zwrotu_z_kapitału_ostatni_miesiąc")
         if zwr_k is not None and zwr_k < 0.1:
-            st.info(f"Stopa zwrotu z kapitału: {zwr_k:.2f} Niska atrakcyjność dla właścicieli. Kapitał pracuje zbyt wolno. Należy przeprowadzić audyt kosztów stałych lub rozważyć bezpieczną dźwignię finansową, jeśli koszt długu jest niższy niż ROA.")
+            st.info(f"Stopa zwrotu z kapitału: {zwr_k:.2%} Niska atrakcyjność dla właścicieli. Wymagany audyt kosztów stałych lub rozważenie bezpiecznej dźwigni finansowej.")
         
         quick = metrics.get("płynność_szybka_ostatni_miesiąc")
         if quick is not None and quick < 1.0:
-            st.info(f"Płynność szybka ({quick:.2f}): Zbyt dużo kapitału zamrożonego w zapasach. Pieniądze leżą w magazynie, a nie na koncie. Zarządzam natychmiastową inwentaryzację i wyprzedaż leżaków magazynowych oraz optymalizację zamówień (JIT).")
+            st.info(f"Płynność szybka ({quick:.2f}): Ryzyko utraty płynności płatniczej. Środki pieniężne i należności nie pokrywają zobowiązań krótkoterminowych; zaleca się faktoring, przyspieszenie windykacji lub uruchomienie linii kredytowej.")
         
         debt = metrics.get("stopa_zadłużenia_ostatni_miesiąc")
         if debt is not None and debt > 0.7:
-            st.info(f"Stopa zadłużenia: {debt:.2f} Przeciążenie długiem. Ryzyko utraty kontroli nad firmą na rzecz wierzycieli. Priorytetem jest zatrzymanie zysków w firmie (brak dywidendy) lub dokapitalizowanie przez udziałowców.")
+            st.info(f"Stopa zadłużenia: {debt:.2%} - Przeciążenie długiem i ryzyko utraty kontroli na rzecz wierzycieli. Priorytetem jest zatrzymanie zysków lub dokapitalizowanie.")
 
         roa_val = metrics.get("stopa_zwrotu_ze_aktywow_ostatni_miesiąc")
         if roa_val is not None and roa_val < 0.05:
-            st.warning(f"Niska rentowność aktywów ROA ({roa_val*100:.2f}%). Majątek firmy generuje zbyt mało zysku. Należy sprawdzić, czy nie posiadamy zbędnych środków trwałych lub nieefektywnych zapasów.")
+            st.warning(f"Niska rentowność aktywów ROA ({roa_val*100:.2f}%). Majątek firmy generuje zbyt mało zysku. Należy sprawdzić obecność zbędnych środków trwałych lub nieefektywnych zapasów.")
 
         cash_ratio = metrics.get("płynność_podwyższona_ostatni_miesiąc")
-        if cash_ratio is not None and cash_ratio < 0.5:
-            st.info(f"Wskaźnik podwyższonej płynności ({cash_ratio:.2f}) jest poniżej 0.5. Mamy zbyt mało 'żywej gotówki' i inwestycji krótkoterminowych. Ryzyko problemów z natychmiastową spłatą nagłych zobowiązań.")
+        if cash_ratio is not None and cash_ratio < 0.2:
+            st.info(f"Wskaźnik podwyższonej płynności ({cash_ratio:.2f}) jest zbyt mało „żywej gotówki” i inwestycji krótkoterminowych; ryzyko problemów z natychmiastową spłatą nagłych zobowiązań.")
 
         cov_ratio = metrics.get("wskaźnik_pokrycia_zobowiązań_należnościami")
         if cov_ratio is not None:
             if cov_ratio < 1.0:
                 st.warning(f"Wskaźnik pokrycia ({cov_ratio:.2f}) poniżej 1.0. To nasi dostawcy kredytują nas bardziej niż my naszych klientów. Może to pogorszyć relacje z kontrahentami.")
             elif cov_ratio > 1.5:
-                st.info(f"Wskaźnik pokrycia ({cov_ratio:.2f}) powyżej 1.5. Zbyt optymistycznie kredytujemy klientów, co mrozi nasz kapitał w ich fakturach.")
+                st.info(f"Wskaźnik pokrycia ({cov_ratio:.2f}) powyżej 1.5. Zbyt optymistycznie kredytujemy klientów, co może mrozić nasz kapitał w ich fakturach.")
 
         ukr_val = metrics.get("udział_zobowiązań_krótkoterminowych_w_pasywach")
         if ukr_val is not None and ukr_val > 0.40:
@@ -558,10 +558,10 @@ def main():
 
         roe_m = metrics.get("zmodyfikowany_ROE_ostatni_miesiąc")
         if roe_m is not None and roe_m < 0.10:
-            st.info(f"Zmodyfikowany ROE ({roe_m*100:.2f}%) poniżej progu 10%. Rentowność kapitału po wyłączeniu wpływu wyniku bieżącego jest niesatysfakcjonująca dla inwestorów.")
+            st.info(f"Zmodyfikowany ROE ({roe_m*100:.2f}%) poniżej progu 10%. Rentowność kapitału po wyłączeniu wpływu zdarzeń jednorazowych jest niesatysfakcjonująca dla inwestorów.")
 
         if debt is not None and debt < 0.5:
-            st.info(f"Niska stopa zadłużenia ({debt*100:.2f}%). Firma jest bardzo bezpieczna, ale być może nie wykorzystuje efektu dźwigni finansowej do szybszego wzrostu.")
+            st.info(f"Niska stopa zadłużenia ({debt*100:.2f}%).Sytuacja bardzo bezpieczna, ale firma prawdopodobnie nie wykorzystuje efektu dźwigni finansowej do szybszego wzrostu.")
 
         context_json = {
             "okresy": df0['time'].dt.strftime('%Y-%m').sort_values().unique().tolist(),
@@ -696,11 +696,11 @@ def main():
         
         st.subheader("Szybkie Porady Dyrektora Finansowego")
 
-        if current_ratio < 1.2: st.info(f"Bieżąca płynność: ({current_ratio:.2f}). Jesteśmy na krawędzi. Jeden zator płatniczy i nie mamy na ZUS. Priorytet to ściągnięcie gotówki od dłużników.")
-        if equity_ratio < 0.2: st.info(f"Udział kapitału własnego: ({equity_ratio:.2%}). Firma jedzie na pożyczonym. Ryzykujemy techniczne bankructwo. Sugeruję dopłatę do kapitału.")
-        if working_capital < 0: st.error(f"Kapitał pracujący: ({working_capital:,.2f} zł). Sytuacja krytyczna – nasze długi krótkoterminowe są większe niż cały majątek obrotowy.")
-        if inventory_ratio > 0.4: st.info(f"Zapasy w aktywach: ({inventory_ratio:.2%}). Skupiliśmy towar, który nie schodzi. Stopujmy zamówienia.")
-        if debt_to_equity > 3.0: st.info(f"Dług do kapitału: ({debt_to_equity:.2f}). Przelewarowanie. Każda złotówka własna jest obciążona trzema złotówkami długu.")
+        if current_ratio < 1.2: st.info(f"Bieżąca płynność: ({current_ratio:.2f}). Sytuacja na ryzykowna (ryzyko braku środków na opłaty przy jednym zatorze). Priorytetem jest ściągnięcie gotówki od dłużników.")
+        if equity_ratio < 0.2: st.info(f"Udział kapitału własnego: ({equity_ratio:.2%}). Działanie na zewnętrznym kapitale, ryzyko technicznego bankructwa. Sugerowane zwiększenie kapitału własnego.")
+        if working_capital < 0: st.error(f"Kapitał pracujący: ({working_capital:,.2f} zł). Sytuacja krytyczna – długi krótkoterminowe są większe niż cały majątek obrotowy.")
+        if inventory_ratio > 0.4: st.info(f"Zapasy w aktywach: ({inventory_ratio:.2%}). Wysoki stopień zamrożenia kapitału w zapasach. Istnieje ryzyko nadmiernego zatowarowania pozycjami wolnorotującymi. Wskazana pilna analiza rotacji i optymalizacja polityki zakupowej.")
+        if debt_to_equity > 3.0: st.info(f"Dług do kapitału: ({debt_to_equity:.2f}). Przelewarowanie. Każda złotówka własna jest obciążona więcej niż trzema złotówkami długu.")
 
         # --- 7. SERIALIZACJA DO JSON ---
         export_metrics = {
@@ -880,11 +880,11 @@ def main():
 
         st.subheader("Szybkie Porady Dyrektora Finansowego")
 
-        if curr_r < 1.5: st.info(f"Wskaźnik płynności bieżącej: ({curr_r:.2f}). Musimy pilnie wydłużyć terminy płatności u dostawców i skrócić spływ należności.")
+        if curr_r < 1.5: st.info(f"Wskaźnik płynności bieżącej: ({curr_r:.2f}). Sytuacja ryzykowna. Pilna potrzeba wydłużenia terminów płatności u dostawców i skrócenia spływu należności.")
         if ROA < 0.05: st.info(f"ROA: ({ROA:.2%}). Majątek firmy nie zarabia na siebie. Czas zoptymalizować niewykorzystane aktywa.")
-        if d_to_e > 2.0: st.info(f"Dług do kapitału: ({d_to_e:.2f}). Wierzyciele ryzykują więcej niż my. Czas ograniczyć inwestycje z długu.")
-        if quick_r < 1.0: st.info(f"Płynność szybka: ({quick_r:.2f}). Zbyt dużo kapitału zamrożonego w zapasach.")
-        if l_term_s < 0.3: st.info(f"Struktura długu: ({l_term_s:.2%}). Trzeba skonsolidować krótkoterminowe pożyczki w kredyt inwestycyjny.")
+        if d_to_e > 2.0: st.info(f"Dług do kapitału: ({d_to_e:.2f}). Wierzyciele ryzykują więcej niż właściciele (na 1 PLN kapitału własnego przypadają 2 PLN długu); czas ograniczyć inwestycje finansowane długiem.")
+        if quick_r < 1.0: st.info(f"Płynność szybka: ({quick_r:.2f}). Najbardziej płynne aktywa (gotówka i należności) nie pokrywają w pełni zobowiązań krótkoterminowych. Ryzyko utraty zdolności do natychmiastowego regulowania długów.")
+        if l_term_s < 0.3: st.info(f"Struktura długu: ({l_term_s:.2%}). Zalecana próba konsolidacji krótkoterminowych pożyczek ")
 
         # --- 7. SERIALIZACJA DO JSON ---
         metrics_export = {
