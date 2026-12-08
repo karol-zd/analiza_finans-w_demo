@@ -23,12 +23,6 @@ if is_logged_in == False:
     st.info("Zaloguj się na konto google które ma dostęp do tej aplikacji.")
     st.stop()
 
-emails_list = [
-    "zdankowski.karol@gmail.com",
-    'mpretki@fairpackaging.pl',
-    'j.kalus@kancelaria-klb.pl',
-    'a.wszolek@kancelaria-klb.pl',
-]
 
 
 dummy_email = st.user.get("email")
