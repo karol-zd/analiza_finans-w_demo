@@ -11,11 +11,7 @@ import stripe
 
 st.set_page_config(layout="wide",initial_sidebar_state="expanded")
 st.logo("logo_klb.png")
-# 2. Delikatny CSS ukrywający śmieci (ale nie psujący sidebara)
-# 2. Zaawansowany CSS: Tło, ukrywanie śmieci i stylizacja przycisków/kontenerów
-# 2. Zaawansowany CSS: Ciemny motyw z czerwonym, winietowym gradientem
-# 2. Zaawansowany CSS: Tło z dolnym gradientem i białe czcionki
-# 2. Zaawansowany CSS: Naprawiony tytuł i zablokowany sidebar
+
 custom_css = """
 <style>
     @import url('https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@48,700,0,0');
@@ -94,7 +90,6 @@ stripe_key: str = os.getenv("STRIPE_API_KEY")
 stripe.api_key = stripe_key
 
 if not st.user.get("is_logged_in"):
-    # Używamy HTML do wyśrodkowania głównego tytułu, co wygląda o wiele lepiej w tym układzie
     st.markdown(
     """
     <div style="text-align: center; font-size: 3.5rem; font-weight: bold; margin-bottom: 1rem;">
@@ -107,8 +102,6 @@ if not st.user.get("is_logged_in"):
     )
     st.markdown("<p style='text-align: center; font-size: 1.2rem; color: #555; margin-bottom: 2rem;'>Zyskaj pełną kontrolę nad swoim budżetem. Zaloguj się, aby uzyskać dostęp do spersonalizowanych raportów i inteligentnych rekomendacji.</p>", unsafe_allow_html=True)
     
-    # Wyśrodkowany kontener logowania za pomocą pustych kolumn bocznych 
-    # (Zapobiega to rozciągnięciu przycisku na 2 metry szerokości na monitorach)
     col_spacer_left, col_login, col_spacer_right = st.columns([1, 2, 1])
     
     with col_login:
@@ -124,9 +117,7 @@ if not st.user.get("is_logged_in"):
             
     st.write("<br><br>", unsafe_allow_html=True)
     
-    # SEKCJA MARKETINGOWA: 3 kafelki na dole, rozciągnięte na pełną szerokość
-    # SEKCJA MARKETINGOWA: 3 kafelki na dole
-    # SEKCJA MARKETINGOWA: 3 kafelki na dole
+    
     feat_1, feat_2, feat_3 = st.columns(3, gap="large")
     
     with feat_1:
@@ -180,39 +171,27 @@ if is_logged_in == True and st.user.get("email_verified"):
                 st.image(avatar, width=40)
                 
             with col_txt:
-                # Używamy Markdown, aby pionowa kreska i nazwa były w jednej linii bez marginesów nagłówka
                 st.markdown(f"**| {st.user.name}**")
 
         if st.button("Wyloguj się", icon=":material/logout:", use_container_width=True):
             st.logout()
-        
-
-    emails_list = [
-        "zdankowski.karol@gmail.com",
-        'mpretki@fairpackaging.pl',
-        'j.kalus@kancelaria-klb.pl',
-        'a.wszolek@kancelaria-klb.pl',
-        'rafal.rakoczy@youngmedia.pl',
-    ]
 
     dummy_email = st.user.get("email")
     response = supabase.table("users").select("email_google").eq("email_google", dummy_email).execute()
     subscription = 0
 
-    # Słownik z Twoimi produktami
+    # Słownik z produktami
     PRICES = {
         "trial": {"id": "price_1TyTReHsLFBBHbViKmf3mvw3", "mode": "payment"},
         "basic": {"id": "price_1TyTRfHsLFBBHbViVyvsaiGE", "mode": "subscription"},
         "premium": {"id": "price_1TyTRjHsLFBBHbViNnG9w6g6" , "mode": "subscription"}
     }
-    # Sprawdzamy parametry w adresie URL
     params = st.query_params
 
     if "payment" in params:
         if params["payment"] == "success":
             st.success("🎉 Płatność zakończona sukcesem! Twój dostęp został odblokowany.")
-            st.balloons() # Mały efekt wow od Streamlita
-            # Czyścimy URL, żeby odświeżenie strony nie wywołało balonów ponownie
+            st.balloons()
             st.query_params.clear()
             
         elif params["payment"] == "cancel":
@@ -222,14 +201,14 @@ if is_logged_in == True and st.user.get("email_verified"):
     def create_checkout_session(email, price_key, uuid=None):
         price_info = PRICES[price_key]
         try:
-            # Wybieramy metody płatności: BLIK tylko dla płatności jednorazowych (payment)
+            # metody płatności
             if price_info["mode"] == "subscription":
                 methods = ['card']
             else:
                 methods = ['card', 'blik']
 
             session = stripe.checkout.Session.create(
-                payment_method_types=methods, # Teraz argument występuje tylko raz
+                payment_method_types=methods,
                 line_items=[{
                     'price': price_info["id"], 
                     'quantity': 1
