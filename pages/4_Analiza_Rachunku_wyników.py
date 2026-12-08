@@ -19,12 +19,7 @@ st.set_page_config(layout="wide")
 st.logo("logo_klb.png")
 st.title("Analiza Rachunku Wyników")
 
-emails_list = [
-    "zdankowski.karol@gmail.com",
-    'mpretki@fairpackaging.pl',
-    'j.kalus@kancelaria-klb.pl',
-    'a.wszolek@kancelaria-klb.pl',
-]
+
 
 is_logged_in = st.user.get("is_logged_in")
 if is_logged_in == False:
