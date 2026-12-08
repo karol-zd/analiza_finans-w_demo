@@ -24,12 +24,7 @@ st.title("Analiza Bilansu")
 load_dotenv()
 openai_client = openai.OpenAI(api_key=os.environ["OPENAI_API_KEY"])
 
-emails_list = [
-    "zdankowski.karol@gmail.com",
-    'mpretki@fairpackaging.pl',
-    'j.kalus@kancelaria-klb.pl',
-    'a.wszolek@kancelaria-klb.pl',
-]
+
 is_logged_in = st.user.get("is_logged_in")
 if is_logged_in == False:
     st.info("Zaloguj się na konto google które ma dostęp do tej aplikacji.")
